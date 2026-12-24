@@ -1,0 +1,813 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 0;
+    font-family: var(--font-sans, system-ui, -apple-system, sans-serif);
+    color: var(--foreground);
+  }
+  .toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 10px;
+    padding: 10px 12px;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius, 10px);
+    font-size: 12px;
+  }
+  .toolbar .spacer { flex: 1; }
+  .btn {
+    background: var(--secondary);
+    color: var(--secondary-foreground, var(--foreground));
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 4px 10px;
+    font-size: 12px;
+    cursor: pointer;
+    font-family: inherit;
+  }
+  .btn.active {
+    background: var(--primary);
+    color: var(--primary-foreground, #0b1218);
+    border-color: var(--primary);
+    font-weight: 600;
+  }
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    width: 100%;
+  }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius, 10px);
+    padding: 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .card.wide { grid-column: 1 / -1; }
+  .head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 6px;
+  }
+  .title {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--foreground);
+  }
+  .meta {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .tag {
+    font-size: 11px;
+    color: var(--muted-foreground);
+    font-family: var(--font-mono, monospace);
+  }
+  .mini-btn {
+    background: var(--secondary);
+    color: var(--foreground);
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    padding: 2px 7px;
+    font-size: 11px;
+    cursor: pointer;
+  }
+  canvas {
+    width: 100%;
+    display: block;
+    border-radius: 8px;
+  }
+  .desc {
+    font-size: 11.5px;
+    line-height: 1.4;
+    color: var(--muted-foreground);
+  }
+  @media (max-width: 520px) {
+    .grid { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+<div class="toolbar">
+  <button class="btn active" id="btnPlay">暂停</button>
+  <button class="btn" id="btnReplayAll">重播全部瞬间特效</button>
+  <span style="color:var(--muted-foreground)">倍速:</span>
+  <button class="btn spd" data-spd="0.25">0.25x</button>
+  <button class="btn spd" data-spd="0.5">0.5x</button>
+  <button class="btn spd active" data-spd="1">1.0x</button>
+  <span class="spacer"></span>
+  <button class="btn" id="bgDark">游戏暗背景</button>
+  <button class="btn active" id="bgStudio">华法琳灰背景</button>
+</div>
+
+<div class="grid">
+  <div class="card wide">
+    <div class="head">
+      <div class="title">1. 进入勇气模式（勇气爆发 · 下落攻击去灰尘版）</div>
+      <div class="meta"><span class="tag">0.55s · 完全替换原版</span><button class="mini-btn" data-replay="1">重播</button></div>
+    </div>
+    <canvas id="c1" width="688" height="240"></canvas>
+    <div class="desc">复刻特写帧：纯白尖锐放射芒刺 + 玻璃质感薄荷青白引力球壳（单侧厚月牙高光）+ 球壳外圈 12 条波浪起伏的极细平行等高线网纹，零灰尘、零原版残留。</div>
+  </div>
+
+  <div class="card wide">
+    <div class="head">
+      <div class="title">7. 长按 Y 派生攻击 / 触发 Y 回瞬间的周身等高线旋涡环</div>
+      <div class="meta"><span class="tag">0.48s · 复刻你刚发的等高线旋涡图</span><button class="mini-btn" data-replay="7">重播</button></div>
+    </div>
+    <canvas id="c7" width="688" height="236"></canvas>
+    <div class="desc">严格对齐你上传的参考图：人物周身展开由 18 条极细平行等高线构成的 3D 扭转丝带旋涡环，外缘纯白青亮边 + 内部柔和薄荷青流光与丝绸褶皱。</div>
+  </div>
+
+  <div class="card">
+    <div class="head">
+      <div class="title">2. 勇气常驻红裙衣摆三角晶格</div>
+      <div class="meta"><span class="tag">骨盆下方红裙尖摆 · XPBD 随动</span></div>
+    </div>
+    <canvas id="c2" width="334" height="210"></canvas>
+    <div class="desc">对齐参考图：大尺度等边三角网格（每片尖摆 4–5 格），底端暖奶油金 → 中段暖橘红，严格限定在红裙尖摆。</div>
+  </div>
+
+  <div class="card">
+    <div class="head">
+      <div class="title">3. 勇气态斩击刀光（普攻 2 红圈月牙）</div>
+      <div class="meta"><span class="tag">替换勇气刀光</span><button class="mini-btn" data-replay="3">重播</button></div>
+    </div>
+    <canvas id="c3" width="334" height="210"></canvas>
+    <div class="desc">对齐红圈参考图：极锐利纯白前刃 + 柔和淡薄荷青拖尾 + 外侧细伴随气流副弧 + 短白光针，沿真实太刀骨骼绑定。</div>
+  </div>
+
+  <div class="card">
+    <div class="head">
+      <div class="title">4. 勇气态武器薄荷青光</div>
+      <div class="meta"><span class="tag">替换原版深蓝刃</span></div>
+    </div>
+    <canvas id="c4" width="334" height="194"></canvas>
+    <div class="desc">严格沿太刀刀身轴向包裹：通透薄荷青 `#7EF3E4` 流动气刃鞘 + 冰白刃脊微光 + 细小冰白光尘。</div>
+  </div>
+
+  <div class="card">
+    <div class="head">
+      <div class="title">5. GP 成功周身旋转飘带（连携技）</div>
+      <div class="meta"><span class="tag">1.15s · 保留原 GP + 叠加</span><button class="mini-btn" data-replay="5">重播</button></div>
+    </div>
+    <canvas id="c5" width="334" height="194"></canvas>
+    <div class="desc">对齐连携技特写：宽大丝绸感环绕飘带，外缘 3–4 股平行亮白细丝叠加在淡薄荷青丝面上，渐入旋绕后柔顺收束。</div>
+  </div>
+
+  <div class="card wide">
+    <div class="head">
+      <div class="title">6. 长按 Y 纳刀继续（战技前段简化版）</div>
+      <div class="meta"><span class="tag">替换原版蓝雾 · 通透不挡视线</span></div>
+    </div>
+    <canvas id="c6" width="688" height="200"></canvas>
+    <div class="desc">对齐战技前 3 帧特写：人物周身轻盈旋绕的细锐纯白/淡青风环 + 月牙聚气光弧 + 细小漂浮白微粒 + 柔和青白柔光。</div>
+  </div>
+</div>
+
+<script>
+let playing = true;
+let speed = 1.0;
+let studioBg = true; // Default Warfarin Studio grey so user can compare 1:1 with reference videos!
+let simTime = 0.24;
+const phaseOffset = { 1: 0, 3: 0, 5: 0, 7: 0 };
+
+const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+const smoothstep = (e0, e1, x) => {
+  const t = clamp((x - e0) / (e1 - e0), 0, 1);
+  return t * t * (3 - 2 * t);
+};
+
+function drawBg(ctx, w, h) {
+  if (studioBg) {
+    ctx.fillStyle = '#9c9ea0';
+    ctx.fillRect(0, 0, w, h);
+    ctx.save();
+    ctx.strokeStyle = 'rgba(255,255,255,0.22)';
+    ctx.lineWidth = 1.5;
+    for (let i = 0; i < 3; i++) {
+      ctx.beginPath();
+      ctx.ellipse(w * (0.24 + i * 0.34), h * (0.76 - i * 0.16), w * 0.44, h * 0.28, -0.20, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.restore();
+  } else {
+    const g = ctx.createRadialGradient(w * 0.5, h * 0.54, 10, w * 0.5, h * 0.54, Math.max(w, h) * 0.72);
+    g.addColorStop(0, '#18222c');
+    g.addColorStop(0.6, '#0d131a');
+    g.addColorStop(1, '#070a0f');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, w, h);
+    ctx.save();
+    ctx.strokeStyle = 'rgba(180,220,225,0.06)';
+    ctx.lineWidth = 1;
+    const gy = h * 0.78;
+    for (let i = -5; i <= 5; i++) {
+      ctx.beginPath();
+      ctx.moveTo(w * 0.5 + i * 28, gy);
+      ctx.lineTo(w * 0.5 + i * 78, h);
+      ctx.stroke();
+    }
+    for (let r = 0; r < 4; r++) {
+      const y = gy + r * r * 5.2;
+      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
+    }
+    ctx.restore();
+  }
+}
+
+function drawGilbertaMini(ctx, cx, baseY, sc) {
+  ctx.save();
+  ctx.translate(cx, baseY);
+  ctx.scale(sc, sc);
+  ctx.fillStyle = 'rgba(0,0,0,0.26)';
+  ctx.beginPath(); ctx.ellipse(0, 2, 22, 7, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#181920';
+  ctx.fillRect(-10, -34, 6, 34);
+  ctx.fillRect(4, -34, 6, 34);
+  ctx.fillStyle = '#a81f24';
+  ctx.beginPath();
+  ctx.moveTo(-12, -84); ctx.lineTo(12, -84);
+  ctx.lineTo(24, -22); ctx.lineTo(10, -32);
+  ctx.lineTo(0, -16); ctx.lineTo(-10, -32);
+  ctx.lineTo(-24, -22); ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = '#1d1f26';
+  ctx.beginPath();
+  ctx.moveTo(-12, -84); ctx.lineTo(12, -84);
+  ctx.lineTo(14, -56); ctx.lineTo(-14, -56); ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = '#5c3c2e';
+  ctx.beginPath(); ctx.arc(0, -98, 9.5, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(-14, -84, 5, 16, 0.25, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(14, -84, 5, 16, -0.25, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+}
+
+/* 1. Entering Valor Mode (Valor Burst — Exact closeup_burst.jpg frames 3-8, zero dust) */
+function render1(t) {
+  const c = document.getElementById('c1'), ctx = c.getContext('2d');
+  const w = c.width, h = c.height;
+  drawBg(ctx, w, h);
+
+  const cycle = ((t - phaseOffset[1]) % 1.40 + 1.40) % 1.40;
+  const p = clamp(cycle / 0.62, 0, 1);
+  const cx = w * 0.5, cy = h * 0.54;
+  drawGilbertaMini(ctx, cx, h * 0.84, 0.90);
+  if (cycle > 0.68) return;
+
+  const easeOut = 1 - Math.pow(1 - p, 3);
+  const fadeOut = 1 - smoothstep(0.58, 1.0, p);
+  const R = 32 + 68 * easeOut;
+
+  ctx.save();
+
+  // A. Wavy 12-line organic topographic contour fringe OUTSIDE the bubble (signature of closeup_burst!)
+  const contourA = smoothstep(0.06, 0.18, p) * fadeOut;
+  if (contourA > 0.01) {
+    const lines = 12;
+    const pts = 96;
+    for (let l = 0; l < lines; l++) {
+      const frac = l / (lines - 1);
+      const baseR = R * (0.96 + frac * 0.44);
+      const lineAlpha = (1 - frac * 0.72) * 0.68 * contourA;
+      ctx.beginPath();
+      for (let i = 0; i <= pts; i++) {
+        const a = (i / pts) * Math.PI * 2;
+        // Organic 4-lobe topographic wave modulation matching closeup_burst frames 3/5/8
+        const wave = (Math.sin(a * 3 + 0.6 + frac * 1.1) * 0.55 + Math.cos(a * 5 - 0.8 - p * 2.0) * 0.45);
+        const lobe = Math.max(0, wave) * (10 + 18 * frac) * (0.6 + 0.5 * easeOut);
+        const rr = baseR + lobe;
+        const px = cx + Math.cos(a) * rr;
+        const py = cy + Math.sin(a) * rr * 0.84;
+        i === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.strokeStyle = l < 3
+        ? `rgba(235,255,253,${lineAlpha})`
+        : `rgba(116,245,232,${lineAlpha})`;
+      ctx.lineWidth = l === 0 ? 1.4 : 0.95;
+      ctx.stroke();
+    }
+  }
+
+  // B. Sharp pure-white pointed sunburst flares shooting out behind dome (closeup_burst frames 3/5/8)
+  const flareA = (1 - smoothstep(0.18, 0.72, p)) * smoothstep(0.0, 0.08, p);
+  if (flareA > 0.01) {
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    const spikes = [
+      { a: -2.42, len: 68, w: 12 }, { a: -1.78, len: 56, w: 9 },
+      { a: -1.32, len: 74, w: 13 }, { a: -0.62, len: 52, w: 9 },
+      { a:  0.18, len: 46, w: 8  }, { a:  2.74, len: 58, w: 10 },
+      { a: -2.88, len: 42, w: 7  }, { a:  1.95, len: 44, w: 8 }
+    ];
+    spikes.forEach(sp => {
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(sp.a);
+      const r0 = R * 0.72;
+      const L = sp.len * (0.75 + 0.45 * easeOut);
+      const g = ctx.createLinearGradient(r0, 0, r0 + L, 0);
+      g.addColorStop(0, `rgba(255,255,255,${0.95 * flareA})`);
+      g.addColorStop(0.45, `rgba(220,255,250,${0.72 * flareA})`);
+      g.addColorStop(1, 'rgba(126,243,228,0)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.moveTo(r0, -sp.w);
+      ctx.lineTo(r0 + L, 0);
+      ctx.lineTo(r0, sp.w);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    });
+    ctx.restore();
+  }
+
+  // C. Glossy glass-like mint-cyan translucent gravity dome (thick asymmetric bright lower-left crescent rim)
+  const dome = ctx.createRadialGradient(cx + R * 0.16, cy - R * 0.18, R * 0.10, cx, cy, R);
+  dome.addColorStop(0, `rgba(230,255,252,${0.08 * fadeOut})`);
+  dome.addColorStop(0.68, `rgba(120,245,234,${0.14 * fadeOut})`);
+  dome.addColorStop(0.88, `rgba(130,250,238,${0.55 * fadeOut})`);
+  dome.addColorStop(0.96, `rgba(244,255,254,${0.92 * fadeOut})`);
+  dome.addColorStop(1, 'rgba(120,245,234,0)');
+  ctx.fillStyle = dome;
+  ctx.beginPath(); ctx.ellipse(cx, cy, R, R * 0.92, 0, 0, Math.PI * 2); ctx.fill();
+
+  // Thick glossy lower crescent highlight + fine inner refraction rim
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.beginPath();
+  ctx.ellipse(cx, cy, R * 0.96, R * 0.88, 0, Math.PI * 0.15, Math.PI * 1.15);
+  ctx.strokeStyle = `rgba(245,255,254,${0.94 * fadeOut})`;
+  ctx.lineWidth = 5.5 * (1 - 0.3 * p);
+  ctx.lineCap = 'round';
+  ctx.stroke();
+
+  ctx.beginPath();
+  ctx.ellipse(cx, cy, R * 0.88, R * 0.80, 0, Math.PI * 0.25, Math.PI * 1.05);
+  ctx.strokeStyle = `rgba(118,248,236,${0.62 * fadeOut})`;
+  ctx.lineWidth = 2.2;
+  ctx.stroke();
+
+  // Initial core flash (0.00..0.20, matches closeup_burst frames 4 & 7)
+  const coreA = 1 - smoothstep(0.0, 0.24, p);
+  if (coreA > 0.01) {
+    const cg = ctx.createRadialGradient(cx, cy, 4, cx, cy, 78);
+    cg.addColorStop(0, `rgba(255,255,255,${0.98 * coreA})`);
+    cg.addColorStop(0.42, `rgba(165,255,242,${0.78 * coreA})`);
+    cg.addColorStop(1, 'rgba(110,245,220,0)');
+    ctx.fillStyle = cg;
+    ctx.beginPath(); ctx.arc(cx, cy, 78, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.restore();
+  ctx.restore();
+}
+
+/* 7. Hold-Y Attack / Y-Evade Trigger: 3D Twisted Multi-Line Topographic Contour Vortex Ring
+ *    Matches user's uploaded image.png & closeup_sheath.jpg frames 6-8! */
+function render7(t) {
+  const c = document.getElementById('c7'), ctx = c.getContext('2d');
+  const w = c.width, h = c.height;
+  drawBg(ctx, w, h);
+
+  const cycle = ((t - phaseOffset[7]) % 1.25 + 1.25) % 1.25;
+  const p = clamp(cycle / 0.58, 0, 1);
+  const cx = w * 0.5, cy = h * 0.54;
+
+  // Soft wide cyan-mint energy wash behind vortex (matches right-side glow in user's image.png)
+  const env = smoothstep(0.0, 0.14, p) * (1 - smoothstep(0.62, 1.0, p));
+  if (cycle <= 0.64 && env > 0.01) {
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    const glow = ctx.createRadialGradient(cx + 92, cy - 16, 12, cx + 80, cy - 10, 150);
+    glow.addColorStop(0, `rgba(130,255,244,${0.55 * env})`);
+    glow.addColorStop(0.5, `rgba(92,242,232,${0.22 * env})`);
+    glow.addColorStop(1, 'rgba(92,242,232,0)');
+    ctx.fillStyle = glow;
+    ctx.beginPath(); ctx.arc(cx + 80, cy - 10, 150, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+  }
+
+  drawGilbertaMini(ctx, cx, h * 0.84, 0.96);
+  if (cycle > 0.64 || env <= 0.01) return;
+
+  // Draw 2 interlocking 3D-twisted holographic topographic contour ribbons (18 parallel fine lines each!)
+  const expand = 0.72 + 0.36 * (1 - Math.pow(1 - p, 2.2));
+  const rot = p * 1.45;
+  const bands = [
+    { rx: 190 * expand, ry: 88 * expand, tilt: -0.14, twistAmp: 22, ph: 0.0,  lines: 18, width: 52 },
+    { rx: 158 * expand, ry: 74 * expand, tilt:  0.12, twistAmp: 16, ph: 2.4,  lines: 12, width: 34 }
+  ];
+
+  ctx.save();
+  bands.forEach((b, bIdx) => {
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(b.tilt);
+
+    const segs = 90;
+    const arcStart = -Math.PI * 0.85 + rot + b.ph;
+    const arcSpan  = Math.PI * 2.15;
+
+    // Subtle translucent silk sheet beneath the contour lines
+    ctx.beginPath();
+    for (let i = 0; i <= segs; i++) {
+      const u = i / segs;
+      const a = arcStart + u * arcSpan;
+      const wave = Math.sin(a * 2.5 - rot * 2.0) * b.twistAmp;
+      const rScale = 0.85 + 0.25 * u;
+      const px = Math.cos(a) * b.rx * rScale;
+      const py = Math.sin(a) * b.ry * rScale + wave;
+      i === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py);
+    }
+    ctx.strokeStyle = `rgba(128,248,238,${(bIdx === 0 ? 0.16 : 0.12) * env})`;
+    ctx.lineWidth = b.width;
+    ctx.lineCap = 'round';
+    ctx.stroke();
+
+    // 18 ultra-fine parallel topographic contour lines following the twisted 3D ribbon!
+    for (let l = 0; l < b.lines; l++) {
+      const v = (l / (b.lines - 1)) - 0.5; // -0.5 .. +0.5 across ribbon width
+      const isEdge = (l === 0 || l === 1 || l === b.lines - 1);
+      const edgeBoost = isEdge ? 1.0 : (0.38 + 0.35 * Math.cos(v * Math.PI));
+
+      ctx.beginPath();
+      for (let i = 0; i <= segs; i++) {
+        const u = i / segs;
+        const a = arcStart + u * arcSpan;
+        // Organic 3D ribbon twist + topographic ripple displacement
+        const twistAngle = Math.sin(a * 1.8 - rot * 1.5 + bIdx) * 0.9;
+        const localW = b.width * (0.45 + 0.55 * Math.sin(u * Math.PI));
+        const offR = v * localW * Math.cos(twistAngle);
+        const offY = v * localW * 0.65 * Math.sin(twistAngle);
+        const topoRipple = Math.sin(a * 7.0 + l * 0.45 - rot * 3.0) * 2.6;
+        const rScale = 0.84 + 0.26 * u;
+        const px = Math.cos(a) * (b.rx * rScale + offR + topoRipple);
+        const py = Math.sin(a) * (b.ry * rScale + offR * 0.52) + offY + Math.sin(a * 2.5 - rot * 2.0) * b.twistAmp;
+        i === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py);
+      }
+      ctx.strokeStyle = isEdge
+        ? `rgba(244,255,254,${0.86 * env})`
+        : `rgba(145,250,242,${0.56 * edgeBoost * env})`;
+      ctx.lineWidth = isEdge ? 1.85 : 0.85;
+      ctx.stroke();
+    }
+    ctx.restore();
+  });
+  ctx.restore();
+}
+
+/* 2. Skirt Golden-Orange Equilateral Triangular Lattice (81f2efe3.png) */
+function render2(t) {
+  const c = document.getElementById('c2'), ctx = c.getContext('2d');
+  const w = c.width, h = c.height;
+  drawBg(ctx, w, h);
+
+  ctx.fillStyle = '#1b1d26';
+  ctx.fillRect(w * 0.35, h * 0.25, w * 0.11, h * 0.68);
+  ctx.fillRect(w * 0.54, h * 0.25, w * 0.11, h * 0.68);
+
+  const flaps = [
+    [[w*0.21, h*0.08], [w*0.38, h*0.08], [w*0.33, h*0.72], [w*0.23, h*0.92], [w*0.18, h*0.64]],
+    [[w*0.38, h*0.08], [w*0.58, h*0.08], [w*0.56, h*0.60], [w*0.43, h*0.92], [w*0.38, h*0.56]],
+    [[w*0.62, h*0.08], [w*0.77, h*0.08], [w*0.84, h*0.88], [w*0.67, h*0.66]]
+  ];
+  const pulse = 0.84 + 0.16 * Math.sin(t * 2.8);
+
+  flaps.forEach((poly, fIdx) => {
+    ctx.save();
+    ctx.beginPath();
+    poly.forEach((pt, idx) => idx ? ctx.lineTo(pt[0], pt[1]) : ctx.moveTo(pt[0], pt[1]));
+    ctx.closePath();
+    const cg = ctx.createLinearGradient(0, h * 0.08, 0, h * 0.92);
+    cg.addColorStop(0, '#5a1418');
+    cg.addColorStop(0.45, '#b82522');
+    cg.addColorStop(1, '#d83824');
+    ctx.fillStyle = cg;
+    ctx.fill();
+    ctx.clip();
+
+    const s = 22, dy = s * Math.sqrt(3) / 2;
+    for (let row = 0; row < 11; row++) {
+      for (let col = -1; col < 18; col++) {
+        const x = col * s + (row % 2 ? s * 0.5 : 0);
+        const y = h * 0.18 + row * dy;
+        const hemT = smoothstep(h * 0.24, h * 0.86, y);
+        if (hemT < 0.03) continue;
+        for (let up = 0; up < 2; up++) {
+          const hash = (Math.abs(Math.sin(col * 127.1 + row * 311.7 + up * 19.3 + fIdx * 5.7) * 43758.5) % 1);
+          const breath = 0.68 + 0.32 * Math.sin(t * 3.1 + hash * 6.28 - y * 0.03);
+          const p0 = up === 0 ? [x, y] : [x + s, y];
+          const p1 = up === 0 ? [x + s, y] : [x + s * 0.5, y + dy];
+          const p2 = up === 0 ? [x + s * 0.5, y + dy] : [x + s * 1.5, y + dy];
+          const gC = Math.round(112 + 128 * Math.pow(hemT, 1.15));
+          const bC = Math.round(42 + 108 * Math.pow(hemT, 1.7));
+          ctx.beginPath();
+          ctx.moveTo(p0[0], p0[1]); ctx.lineTo(p1[0], p1[1]); ctx.lineTo(p2[0], p2[1]);
+          ctx.closePath();
+          ctx.fillStyle = `rgba(255,${gC},${bC},${(0.14 + 0.56 * hash) * hemT * breath * pulse})`;
+          ctx.fill();
+          ctx.strokeStyle = `rgba(255,${Math.round(170 + 72 * hemT)},${Math.round(95 + 85 * hemT)},${0.72 * hemT * pulse})`;
+          ctx.lineWidth = 1.25;
+          ctx.stroke();
+        }
+      }
+    }
+    ctx.restore();
+    ctx.strokeStyle = '#1b1518'; ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    poly.forEach((pt, idx) => idx ? ctx.lineTo(pt[0], pt[1]) : ctx.moveTo(pt[0], pt[1]));
+    ctx.closePath(); ctx.stroke();
+  });
+}
+
+/* 3. Valor Crescent Slash (9a55858c.png red circle) */
+function render3(t) {
+  const c = document.getElementById('c3'), ctx = c.getContext('2d');
+  const w = c.width, h = c.height;
+  drawBg(ctx, w, h);
+
+  const cycle = ((t - phaseOffset[3]) % 1.05 + 1.05) % 1.05;
+  const p = clamp(cycle / 0.55, 0, 1);
+  const cx = w * 0.48, cy = h * 0.56;
+  drawGilbertaMini(ctx, cx, h * 0.88, 0.88);
+  if (cycle > 0.65) return;
+
+  const headA = -2.45 + 3.25 * (1 - Math.pow(1 - p, 2.2));
+  const tailA = headA - 1.65 * (1 - 0.35 * p);
+  const fade = 1 - smoothstep(0.55, 1.0, p);
+
+  ctx.save();
+  const segs = 36, R = 96;
+  for (let i = 0; i < segs; i++) {
+    const u0 = i / segs, u1 = (i + 1) / segs;
+    const a0 = tailA + (headA - tailA) * u0;
+    const a1 = tailA + (headA - tailA) * u1;
+    const thick = Math.sin(Math.pow(u0, 0.72) * Math.PI) * 26;
+    const ri = R - thick;
+    const alpha = smoothstep(0, 0.25, u0) * (1 - smoothstep(0.92, 1.0, u0)) * fade;
+    if (alpha < 0.01) continue;
+    ctx.beginPath();
+    ctx.arc(cx, cy, R, a0, a1);
+    ctx.arc(cx, cy, ri, a1, a0, true);
+    ctx.closePath();
+    const g = ctx.createRadialGradient(cx, cy, ri, cx, cy, R);
+    g.addColorStop(0, 'rgba(126,243,228,0)');
+    g.addColorStop(0.48, `rgba(126,243,228,${0.48 * alpha})`);
+    g.addColorStop(0.84, `rgba(235,255,253,${0.94 * alpha})`);
+    g.addColorStop(1, `rgba(255,255,255,${0.98 * alpha})`);
+    ctx.fillStyle = g;
+    ctx.fill();
+  }
+  ctx.beginPath();
+  ctx.arc(cx, cy, R - 1, tailA + 0.35, headA);
+  ctx.strokeStyle = `rgba(255,255,255,${0.96 * fade})`;
+  ctx.lineWidth = 2.6; ctx.lineCap = 'round'; ctx.stroke();
+
+  ctx.beginPath();
+  ctx.arc(cx, cy, R + 9, tailA + 0.1, headA - 0.12);
+  ctx.strokeStyle = `rgba(215,255,250,${0.42 * fade})`;
+  ctx.lineWidth = 1.2; ctx.stroke();
+
+  for (let i = 0; i < 10; i++) {
+    const a = tailA + (headA - tailA) * (0.35 + i * 0.065);
+    const dr = 6 + ((i * 7) % 16) + p * 18;
+    const len = 7 + (i % 3) * 5;
+    ctx.strokeStyle = `rgba(240,255,253,${0.90 * fade})`;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(cx + Math.cos(a) * (R + dr), cy + Math.sin(a) * (R + dr));
+    ctx.lineTo(cx + Math.cos(a + 0.08) * (R + dr + len), cy + Math.sin(a + 0.08) * (R + dr + len));
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+/* 4. Valor Blade Mint-Cyan Aura */
+function render4(t) {
+  const c = document.getElementById('c4'), ctx = c.getContext('2d');
+  const w = c.width, h = c.height;
+  drawBg(ctx, w, h);
+
+  ctx.save();
+  ctx.translate(w * 0.5, h * 0.53);
+  ctx.rotate(-0.36);
+
+  ctx.fillStyle = '#242c38';
+  ctx.beginPath();
+  ctx.moveTo(-108, -2.5); ctx.lineTo(114, -3.5); ctx.lineTo(128, 0); ctx.lineTo(112, 3); ctx.lineTo(-108, 2.8);
+  ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#586575'; ctx.fillRect(-112, -10, 4, 20);
+  ctx.fillStyle = '#181c24'; ctx.fillRect(-146, -3.5, 34, 7);
+
+  ctx.globalCompositeOperation = 'lighter';
+  const env = ctx.createLinearGradient(-105, 0, 128, 0);
+  env.addColorStop(0, 'rgba(126,243,228,0)');
+  env.addColorStop(0.18, 'rgba(126,243,228,0.44)');
+  env.addColorStop(0.78, 'rgba(225,255,252,0.75)');
+  env.addColorStop(1, 'rgba(126,243,228,0)');
+  ctx.strokeStyle = env; ctx.lineWidth = 14; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(-100, 0); ctx.lineTo(122, 0); ctx.stroke();
+
+  for (let k = 0; k < 3; k++) {
+    ctx.beginPath();
+    for (let x = -102; x <= 122; x += 5) {
+      const u = (x + 102) / 224;
+      const taper = Math.sin(u * Math.PI);
+      const y = Math.sin(x * 0.055 - t * 6.5 + k * 2.1) * (6.2 * taper);
+      x === -102 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+    }
+    ctx.strokeStyle = k === 0 ? 'rgba(245,255,254,0.92)' : 'rgba(126,243,228,0.56)';
+    ctx.lineWidth = k === 0 ? 2.0 : 1.3;
+    ctx.stroke();
+  }
+  for (let i = 0; i < 14; i++) {
+    const u = ((i / 14) + t * 0.35) % 1;
+    const mx = -98 + u * 215;
+    const my = Math.sin(i * 4.1 + t * 3.0) * 10 * Math.sin(u * Math.PI);
+    ctx.fillStyle = `rgba(240,255,254,${Math.sin(u * Math.PI) * 0.9})`;
+    ctx.beginPath(); ctx.arc(mx, my, 1.3 + (i % 2) * 0.6, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.restore();
+}
+
+/* 5. GP Success Multi-Strand Silk Ribbon (closeup_gp.jpg frames 7-8) */
+function render5(t) {
+  const c = document.getElementById('c5'), ctx = c.getContext('2d');
+  const w = c.width, h = c.height;
+  drawBg(ctx, w, h);
+
+  const cycle = ((t - phaseOffset[5]) % 1.45 + 1.45) % 1.45;
+  const p = clamp(cycle / 1.15, 0, 1);
+  const cx = w * 0.5, cy = h * 0.52;
+  drawGilbertaMini(ctx, cx, h * 0.86, 0.88);
+  if (cycle > 1.22) return;
+
+  const env = smoothstep(0.0, 0.14, p) * (1 - smoothstep(0.68, 1.0, p));
+  const radScale = 1.08 - 0.28 * smoothstep(0.55, 1.0, p);
+  const ribbons = [
+    { rx: 116 * radScale, ry: 48 * radScale, tilt: -0.24, ph: 0.0, spd: 5.0, w: 14 },
+    { rx: 102 * radScale, ry: 42 * radScale, tilt:  0.32, ph: 2.3, spd: 4.4, w: 10 }
+  ];
+
+  ctx.save();
+  ribbons.forEach((rb) => {
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(rb.tilt);
+    const startA = rb.ph + p * rb.spd;
+    const arcLen = Math.PI * (1.45 - 0.32 * p);
+    const segs = 36;
+    // Translucent silk sheet + 3 parallel luminous white-mint strands (closeup_gp frame 8!)
+    const offsets = [0, -0.42, 0.0, 0.36];
+    offsets.forEach((off, idx) => {
+      for (let i = 0; i < segs; i++) {
+        const u0 = i / segs, u1 = (i + 1) / segs;
+        const a0 = startA - arcLen * (1 - u0);
+        const a1 = startA - arcLen * (1 - u1);
+        const taper = Math.sin(Math.pow(u0, 0.72) * Math.PI);
+        const dr = off * rb.w;
+        const lw = (idx === 0 ? rb.w : (idx === 1 ? 2.4 : 1.3)) * taper;
+        const al = taper * env * (idx === 0 ? 0.32 : (idx === 1 ? 0.96 : 0.72));
+        if (al < 0.02 || lw < 0.3) continue;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, rb.rx + dr, rb.ry + dr * 0.45, 0, a0, a1);
+        ctx.strokeStyle = idx === 0
+          ? `rgba(145,248,238,${al})`
+          : `rgba(248,255,254,${al})`;
+        ctx.lineWidth = lw;
+        ctx.lineCap = 'round';
+        ctx.stroke();
+      }
+    });
+    ctx.restore();
+  });
+  ctx.restore();
+}
+
+/* 6. Hold-Y Brave Sheath Simplified (Exact closeup_sheath.jpg frames 1-3!) */
+function render6(t) {
+  const c = document.getElementById('c6'), ctx = c.getContext('2d');
+  const w = c.width, h = c.height;
+  drawBg(ctx, w, h);
+
+  const cx = w * 0.5, cy = h * 0.54, baseY = h * 0.86;
+  // Soft pale-mint condensation aura (matches closeup_sheath frames 2-3)
+  ctx.save();
+  const aura = ctx.createRadialGradient(cx, cy, 8, cx, cy, 98);
+  aura.addColorStop(0, 'rgba(180,255,248,0.40)');
+  aura.addColorStop(0.55, `rgba(126,243,228,${0.14 + 0.04 * Math.sin(t * 4)})`);
+  aura.addColorStop(1, 'rgba(126,243,228,0)');
+  ctx.fillStyle = aura;
+  ctx.beginPath(); ctx.arc(cx, cy, 98, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+
+  drawGilbertaMini(ctx, cx, baseY, 0.92);
+
+  // Clean orbiting thin pure-white & pale-mint elliptical wind-rings + crescent condensation arc (closeup_sheath frames 1-3)
+  ctx.save();
+  const rings = [
+    { rx: 112, ry: 40, y: cy + 8,  tilt: -0.14, spd:  2.8, thick: 2.2, bright: true  },
+    { rx:  88, ry: 56, y: cy - 4,  tilt:  0.36, spd: -3.4, thick: 5.5, bright: true  },
+    { rx: 132, ry: 46, y: cy + 16, tilt:  0.08, spd:  2.1, thick: 1.4, bright: false }
+  ];
+  rings.forEach((rg, idx) => {
+    ctx.save();
+    ctx.translate(cx, rg.y);
+    ctx.rotate(rg.tilt);
+    const a0 = t * rg.spd + idx * 2.1;
+    const span = idx === 1 ? Math.PI * 1.15 : Math.PI * 1.45;
+    const segs = 28;
+    for (let i = 0; i < segs; i++) {
+      const u0 = i / segs, u1 = (i + 1) / segs;
+      const taper = Math.sin(u0 * Math.PI);
+      ctx.beginPath();
+      ctx.ellipse(0, 0, rg.rx, rg.ry, 0, a0 + u0 * span, a0 + u1 * span);
+      ctx.strokeStyle = rg.bright
+        ? `rgba(246,255,254,${0.86 * taper})`
+        : `rgba(165,252,244,${0.55 * taper})`;
+      ctx.lineWidth = Math.max(0.5, rg.thick * taper);
+      ctx.lineCap = 'round';
+      ctx.stroke();
+    }
+    ctx.restore();
+  });
+
+  // Floating tiny pure-white motes (closeup_sheath frame 3)
+  for (let i = 0; i < 16; i++) {
+    const a = i * 2.399 + t * 1.1;
+    const r = 36 + ((i * 23) % 78);
+    const px = cx + Math.cos(a) * r;
+    const py = cy + Math.sin(a) * r * 0.55 - ((t * 24 + i * 9) % 36);
+    ctx.fillStyle = 'rgba(248,255,254,0.85)';
+    ctx.beginPath(); ctx.arc(px, py, 1.3, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.restore();
+}
+
+function drawAll(t) {
+  render1(t); render2(t); render3(t); render4(t); render5(t); render6(t); render7(t);
+}
+
+drawAll(simTime);
+let lastTs = performance.now();
+function loop(ts) {
+  const dt = Math.min(0.05, (ts - lastTs) / 1000);
+  lastTs = ts;
+  if (playing) {
+    simTime += dt * speed;
+    drawAll(simTime);
+  }
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+
+document.getElementById('btnPlay').onclick = function() {
+  playing = !playing;
+  this.textContent = playing ? '暂停' : '播放';
+  this.classList.toggle('active', playing);
+};
+document.getElementById('btnReplayAll').onclick = function() {
+  phaseOffset[1] = simTime; phaseOffset[3] = simTime; phaseOffset[5] = simTime; phaseOffset[7] = simTime;
+  if (!playing) drawAll(simTime);
+};
+document.querySelectorAll('.spd').forEach(btn => {
+  btn.onclick = function() {
+    speed = parseFloat(this.dataset.spd);
+    document.querySelectorAll('.spd').forEach(b => b.classList.remove('active'));
+    this.classList.add('active');
+  };
+});
+document.querySelectorAll('[data-replay]').forEach(btn => {
+  btn.onclick = function() {
+    phaseOffset[this.dataset.replay] = simTime;
+    if (!playing) drawAll(simTime);
+  };
+});
+document.getElementById('bgDark').onclick = function() {
+  studioBg = false;
+  this.classList.add('active'); document.getElementById('bgStudio').classList.remove('active');
+  if (!playing) drawAll(simTime);
+};
+document.getElementById('bgStudio').onclick = function() {
+  studioBg = true;
+  this.classList.add('active'); document.getElementById('bgDark').classList.remove('active');
+  if (!playing) drawAll(simTime);
+};
+</script>
+</body>
+</html>

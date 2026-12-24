@@ -1,0 +1,2058 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: var(--font-sans, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif);
+    color: var(--foreground);
+    font-size: 13px;
+    line-height: 1.48;
+  }
+  .wrap {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .top-hdr {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .title-row {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .title {
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--foreground);
+  }
+  .sub {
+    font-size: 12px;
+    color: var(--muted-foreground);
+  }
+  .fx-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .fx-btn {
+    border: 1px solid var(--border);
+    background: var(--secondary);
+    color: var(--secondary-foreground, var(--foreground));
+    border-radius: 7px;
+    padding: 4px 8px;
+    font-size: 11.5px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: all 0.14s ease;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .fx-btn:hover {
+    border-color: var(--primary);
+  }
+  .fx-btn.active {
+    background: var(--primary);
+    border-color: var(--primary);
+    color: var(--primary-foreground);
+    font-weight: 600;
+  }
+  .fx-num {
+    font-family: var(--font-mono, monospace);
+    font-size: 11px;
+    opacity: 0.78;
+  }
+
+  /* Main 3D Stage */
+  .stage-box {
+    position: relative;
+    background: #0c1218;
+    border: 1px solid var(--border);
+    border-radius: var(--radius, 10px);
+    overflow: hidden;
+    user-select: none;
+  }
+  #stage3d {
+    display: block;
+    width: 100%;
+    height: 390px;
+    cursor: grab;
+  }
+  #stage3d:active {
+    cursor: grabbing;
+  }
+  .hud-top {
+    position: absolute;
+    top: 10px;
+    left: 10px;
+    right: 10px;
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 8px;
+    pointer-events: none;
+  }
+  .hud-badge {
+    background: rgba(9, 15, 22, 0.78);
+    border: 1px solid rgba(92, 242, 232, 0.32);
+    border-radius: 7px;
+    padding: 6px 10px;
+    color: #e9f9f8;
+    backdrop-filter: blur(4px);
+    pointer-events: auto;
+  }
+  .hud-badge .name {
+    font-size: 12.5px;
+    font-weight: 600;
+    color: #7ef7ee;
+  }
+  .hud-badge .meta {
+    font-family: var(--font-mono, monospace);
+    font-size: 11px;
+    color: #b5cad6;
+    margin-top: 2px;
+  }
+  .sub-controls {
+    display: flex;
+    gap: 5px;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    pointer-events: auto;
+  }
+  .chip {
+    border: 1px solid rgba(140, 225, 225, 0.28);
+    background: rgba(12, 20, 28, 0.82);
+    color: #d7ebf0;
+    border-radius: 6px;
+    padding: 4px 8px;
+    font-size: 11px;
+    cursor: pointer;
+    transition: all 0.12s ease;
+  }
+  .chip:hover {
+    border-color: #5cf2e8;
+    color: #ffffff;
+  }
+  .chip.on {
+    background: rgba(44, 214, 208, 0.28);
+    border-color: #5cf2e8;
+    color: #eafffd;
+    font-weight: 600;
+  }
+  .hud-bottom {
+    position: absolute;
+    left: 10px;
+    right: 10px;
+    bottom: 10px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+    pointer-events: none;
+  }
+  .hud-group {
+    display: flex;
+    gap: 5px;
+    flex-wrap: wrap;
+    pointer-events: auto;
+  }
+  .drag-hint {
+    font-size: 11px;
+    color: rgba(215, 236, 240, 0.78);
+    background: rgba(9, 15, 22, 0.65);
+    padding: 3px 8px;
+    border-radius: 5px;
+    border: 1px solid rgba(255,255,255,0.08);
+  }
+
+  /* 3-Frame / 3-Angle Strip */
+  .grid3 {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 9px;
+  }
+  .mini-card {
+    background: #0c1218;
+    border: 1px solid var(--border);
+    border-radius: var(--radius, 8px);
+    overflow: hidden;
+  }
+  .mini-card canvas {
+    display: block;
+    width: 100%;
+    height: 124px;
+  }
+  .mini-cap {
+    padding: 6px 8px;
+    background: #0f1720;
+    border-top: 1px solid rgba(92, 242, 232, 0.14);
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+    font-size: 11px;
+    color: #b4c7d4;
+  }
+  .mini-cap b {
+    color: #7ef7ee;
+    font-weight: 600;
+    font-size: 11.5px;
+  }
+
+  /* Spec & Architecture Grid */
+  .spec-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 9px;
+  }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius, 8px);
+    padding: 10px 12px;
+  }
+  .card-t {
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--foreground);
+    margin-bottom: 5px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: #1ec8bf;
+    display: inline-block;
+    flex-shrink: 0;
+  }
+  .card-p {
+    font-size: 11.8px;
+    color: var(--muted-foreground);
+    line-height: 1.52;
+  }
+  .tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    margin-top: 7px;
+  }
+  .tag {
+    font-family: var(--font-mono, monospace);
+    font-size: 10.5px;
+    padding: 2px 6px;
+    border-radius: 4px;
+    background: var(--secondary);
+    border: 1px solid var(--border);
+    color: var(--foreground);
+  }
+
+  /* Compact Master Matrix */
+  .matrix {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius, 8px);
+    overflow: hidden;
+  }
+  .matrix table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 11.2px;
+  }
+  .matrix th {
+    text-align: left;
+    padding: 6px 9px;
+    background: var(--secondary);
+    color: var(--foreground);
+    font-weight: 600;
+    border-bottom: 1px solid var(--border);
+  }
+  .matrix td {
+    padding: 5px 9px;
+    color: var(--muted-foreground);
+    border-bottom: 1px solid var(--border);
+    vertical-align: top;
+  }
+  .matrix tr:last-child td { border-bottom: none; }
+  .matrix tr.hl td {
+    background: color-mix(in srgb, var(--primary) 10%, transparent);
+    color: var(--foreground);
+  }
+  .matrix tr { cursor: pointer; }
+  .matrix td:first-child {
+    font-weight: 600;
+    color: var(--foreground);
+    white-space: nowrap;
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top-hdr">
+    <div class="title-row">
+      <div class="title">洁尔佩塔 × 勇气太刀 · v3.7 3D 预览（新增 #8 Y派生超窄无交叉 S 弯虚点刀光）</div>
+      <div class="sub">非勇气时长按 Y 攻击及后续派生独显超窄聚散 S 弯虚点刀光（宽度短于勇气刀光）· 勇气态与原勇气刀光叠加</div>
+    </div>
+    <div class="fx-tabs" id="fxTabs"></div>
+  </div>
+
+  <div class="stage-box">
+    <canvas id="stage3d" width="728" height="390"></canvas>
+    <div class="hud-top">
+      <div class="hud-badge">
+        <div class="name" id="hudName">-</div>
+        <div class="meta" id="hudMeta">-</div>
+      </div>
+      <div class="sub-controls" id="subModeBar"></div>
+    </div>
+    <div class="hud-bottom">
+      <div class="hud-group" id="camBar">
+        <button class="chip on" data-cam="orbit">自动环绕</button>
+        <button class="chip" data-cam="hunt">狩猎背视</button>
+        <button class="chip" data-cam="top45">45° 俯视</button>
+        <button class="chip" data-cam="side">低角侧视</button>
+      </div>
+      <div class="hud-group">
+        <button class="chip on" id="btnScene">亮白沙漠</button>
+        <button class="chip" id="btnSlow">0.4x 慢放</button>
+        <button class="chip" id="btnPause">暂停</button>
+        <button class="chip" id="btnReplay">重播</button>
+        <span class="drag-hint">拖拽 360° 旋转</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="grid3">
+    <div class="mini-card">
+      <canvas id="m0" width="236" height="124"></canvas>
+      <div class="mini-cap"><b id="mc0a">-</b><span id="mc0b">-</span></div>
+    </div>
+    <div class="mini-card">
+      <canvas id="m1" width="236" height="124"></canvas>
+      <div class="mini-cap"><b id="mc1a">-</b><span id="mc1b">-</span></div>
+    </div>
+    <div class="mini-card">
+      <canvas id="m2" width="236" height="124"></canvas>
+      <div class="mini-cap"><b id="mc2a">-</b><span id="mc2b">-</span></div>
+    </div>
+  </div>
+
+  <div class="spec-grid">
+    <div class="card">
+      <div class="card-t"><span class="dot"></span>3D 空间构造与视觉语汇</div>
+      <div class="card-p" id="specVisual">-</div>
+      <div class="tags" id="specTags"></div>
+    </div>
+    <div class="card">
+      <div class="card-t"><span class="dot"></span>原版接管策略与 Vulkan 性能预算</div>
+      <div class="card-p" id="specTech">-</div>
+      <div class="tags" id="techTags"></div>
+    </div>
+  </div>
+
+  <div class="matrix">
+    <table>
+      <thead>
+        <tr>
+          <th>编号与特效</th>
+          <th>3D 空间形态（拒绝平面贴片）</th>
+          <th>时长 / 存留</th>
+          <th>原版特效策略（启用 Mod 后）</th>
+        </tr>
+      </thead>
+      <tbody id="matrixBody"></tbody>
+    </table>
+  </div>
+</div>
+
+<script>
+/* =========================================================================
+   DATA: Unified v3 7-Effect Suite Specification
+   ========================================================================= */
+const EFFECTS = [
+  {
+    id: 0, num: '#1', short: '勇气爆发',
+    title: '#1 勇气爆发 · 反重力星环升腾（2.70s 翻倍时长 + 稀疏不规则虚点等高）',
+    dur: 2.70, loop: false,
+    subModes: [
+      { id: 'full', label: '完整 8 层爆发 (2.70s)' },
+      { id: 'clean', label: '纯稀疏不规则等高检视' }
+    ],
+    frames: [
+      { t: 0.14, yaw: 0.45, pitch: 0.42, a: '0.38s 瞬启冰刺', b: '半密度不规则虚点青脉 + 减半高度垂直冰刺' },
+      { t: 0.42, yaw: -0.55, pitch: 0.56, a: '1.13s 聚散等高', b: 'S 弯局域聚拢/外扇留白 + 3D 螺旋丝绸风带' },
+      { t: 0.72, yaw: 0.85, pitch: 0.72, a: '1.94s 俯视留白', b: '2x 从容余韵消散 + 底部青点光反照红裙' }
+    ],
+    visual: '对齐你最新的 4 项调整：① 爆发总时长拉长一倍至 2.70s，展开与消散更从容；② 地面等高线密度整体稀疏一倍（约 8 道），改为蓝圈参考图同款的「细密青色虚点刻度 + 强不规则聚散 S 弯」（部分象限紧束汇聚、部分象限宽幅外扇并留出大块自然空白）；③ 保持 L4 垂直冰刺减半高度与底部红裙反光。',
+    vTags: ['时长翻倍 2.70s', '密度减半虚点等高', '聚散 S 弯大留白', '冰刺减半高度'],
+    tech: '开启皮肤后由 Forge NRO 静音原版白蓝射线勇气爆发；GLSL 片元使用屏幕空间微分 fwidth 保持等高虚点粗细均匀，低 ALU 2-octave FBM 保持 143 FPS。',
+    tTags: ['2.70s 爆发 (2x)', 'NRO 隐藏原版爆发', '3 DrawCalls'],
+    rowMorph: '半密度聚散 S 弯虚点等高 + 3D 螺旋风壁 + 减半冰刺 + 双倾角星环',
+    rowTime: '2.70s（原 1.35s 翻倍）',
+    rowVanilla: 'Forge NRO 关闭原版爆发射线'
+  },
+  {
+    id: 1, num: '#2', short: '红裙+袖+背晶格',
+    title: '#2 勇气态 · 红裙原方案 + 双袖下段 + 后背核心红晶格',
+    dur: 2.20, loop: true,
+    subModes: [
+      { id: 'normal', label: '勇气常态晶格' },
+      { id: 'high', label: '高气刃脉动' }
+    ],
+    frames: [
+      { t: 0.25, yaw: 3.14, pitch: 0.22, a: '狩猎背视', b: '红裙下摆 + 双袖下段 + 后背机械圆环红晶格' },
+      { t: 0.55, yaw: 1.90, pitch: 0.20, a: '侧面立体', b: '随原生 139 骨 CTC 实时形变贴合' },
+      { t: 0.85, yaw: 2.65, pitch: 0.28, a: '斜后视角', b: '背心圆环与裙摆/袖口同频脉动，上肩无溢出' }
+    ],
+    visual: '红裙完全沿用你已认可的原方案，同时精准扩展两处区域：① 双侧红袖从袖口末端到中段；② 后背上方白色机械圆环部件也加入同款红金色三角晶格脉冲（与裙摆、袖口同频呼吸），上肩与领口保持干净无溢出。',
+    vTags: ['原红裙晶格方案', '双袖末端到中段', '后背圆环红晶格', '原生 CTC 同步'],
+    tech: '在洁尔佩塔本体着色器中基于绑定空间位置与骨骼权重精准勾选裙摆、左右下袖与后背圆环三处区域，零额外几何体、零额外 DrawCall。',
+    tTags: ['勇气态常驻', '0 额外 DrawCall', '三区域同频脉动'],
+    rowMorph: '红裙原方案 + 双袖末端至中段 + 后背圆环红金晶格',
+    rowTime: '勇气态常驻',
+    rowVanilla: '角色本体着色器原生叠加'
+  },
+  {
+    id: 2, num: '#3', short: '勇气刀光',
+    title: '#3 勇气斩击 · 刀尖窄带 × 原版齐平长弧',
+    dur: 0.58, loop: false,
+    subModes: [
+      { id: 'diag', label: '气刃斜斩（窄带宽 × 满长弧）' },
+      { id: 'vert', label: '踏步纵斩' }
+    ],
+    frames: [
+      { t: 0.28, yaw: 2.65, pitch: 0.44, a: '0.16s 刀尖起弧', b: '仅靠近刀尖 ~25% 窄带，不向刀柄糊成大扇面' },
+      { t: 0.54, yaw: 2.35, pitch: 0.62, a: '0.31s 齐平满长弧', b: '弧长与原版勇气刀光齐平，前锋纯白锐利' },
+      { t: 0.78, yaw: 1.55, pitch: 0.46, a: '0.45s 尾端丝散', b: '尾部渐细拉出青绿气丝与短白光针' }
+    ],
+    visual: '严格对齐你的草图并修复「只有部分招式有刀光」的问题：宽度仅占近刀尖 ~25% 窄带、轨迹长度与原版勇气刀光齐平；同时放开动作白名单限制，覆盖全部太刀武器动作组（group == 0x10，含勇气气刃二/三/大回旋、刚气刃与狩技），仅按真实刀尖挥速（>155 cm/s）自动起弧。',
+    vTags: ['覆盖全部太刀招式', '仅近刀尖窄带宽度', '弧长与原版齐平', '真 6 点曲刃采样'],
+    tech: '已完成 read-only 武器骨骼分离采集（实测恢复刀光），并将 valor_ls_is_slash_action() 改为全 0x10 招式 + 真实刀尖线速度门控，杜绝站姿误触发。',
+    tTags: ['全 0x10 招式覆盖', '刀尖速度门控', '0 额外开销'],
+    rowMorph: '仅近刀尖 ~25% 窄带 × 原版齐平超长 3D 弧带 + 尾端气丝',
+    rowTime: '随挥刀实时采样',
+    rowVanilla: 'Forge NRO 关闭原版蓝刀光'
+  },
+  {
+    id: 3, num: '#4', short: '武器青光',
+    title: '#4 勇气态武器 · 刃面原生青釉 + 外扩脱模三股贴刃编织流光',
+    dur: 2.00, loop: true,
+    subModes: [
+      { id: 'nro', label: '脱模三股编织流光 + 青釉' },
+      { id: 'swing', label: '挥动随行演示' }
+    ],
+    frames: [
+      { t: 0.20, yaw: 2.95, pitch: 0.26, a: '狩猎背视', b: '绕刃半径外扩至 10.2–12.2cm，彻底脱离刀身模型内部遮挡' },
+      { t: 0.50, yaw: 1.65, pitch: 0.22, a: '刀身特写', b: '1 股高亮纯白主脉 + 2 股柔和薄荷副脉，流光由护手流向刀尖' },
+      { t: 0.80, yaw: -0.75, pitch: 0.36, a: '挥动随行', b: '零星点、零漂浮绿条，严格绑定 6 点真实曲刃' }
+    ],
+    visual: '定位到此前实测看不到三股流光的根因：原绕刃半径（4.4–5.4cm）完全埋进了太刀不透明模型内部，被深度测试剔除！现将三股编织流光半径外扩至 10.2–12.2cm、半宽增至 3.2–4.2cm 并提升纯白主脉亮度，使其清晰悬绕在原生薄荷青釉刃面外侧，零星点、零绿长条。',
+    vTags: ['外扩半径彻底脱模', '1 纯白主脉 + 2 薄荷副脉', '方案 1 刃面原生青釉', '零星点/零绿条'],
+    tech: 'Forge NRO 原位将武器勇蓝改薄荷青 #5CF2E8（实测已生效）；三股流光随 6 点曲刃实时生成（~220 顶点），外扩包络避开刀身 Z-buffer 遮挡。',
+    tTags: ['半径 10.2–12.2cm', 'Forge NRO 原位改色', '~220 顶点'],
+    rowMorph: '刃面原生薄荷青釉 + 外扩脱模三股贴刃编织流光（1 白 2 青）',
+    rowTime: '勇气态常驻',
+    rowVanilla: 'Forge NRO 原位改色（实测生效）'
+  },
+  {
+    id: 4, num: '#5', short: 'GP 回卷飘带',
+    title: '#5 GP 招架成功 · 原特效中心发散 → 尾部大弧度回卷人物',
+    dur: 0.90, loop: false,
+    subModes: [
+      { id: 'gp', label: '原 GP 特效 + 发散回卷飘带' },
+      { id: 'top', label: '俯视回卷路径检视' }
+    ],
+    frames: [
+      { t: 0.16, yaw: 2.95, pitch: 0.32, a: '0.14s 原 GP 瞬发', b: '100% 保留原版 GP 特效，以其位置为发散原点' },
+      { t: 0.44, yaw: 2.80, pitch: 0.48, a: '0.40s 不规则外展', b: '5 条丝带沿不规则波浪大弧向外舒展掠出' },
+      { t: 0.72, yaw: 2.95, pitch: 0.42, a: '0.65s 尾部回卷人物', b: '飘带尾部自然向人物身侧与身后优雅回卷收束' }
+    ],
+    visual: '严格对齐你的蓝色路径草图：原版 GP 特效全部保留！以原版 GP 招架特效所在位置（身前刀口）为中心，5 条宽窄起伏、各具波浪曲度的薄荷冰青+纯白核心飘带向外舒展，随后沿不规则大弧线向人物方向偏转，尾部优雅绕过身侧收束向洁尔佩塔身后。',
+    vTags: ['原版 GP 特效全部保留', '以原特效点为发散中心', '不规则波浪大弧路径', '尾部绕向人物身侧/身后'],
+    tech: 'Forge NRO 对原版 GP 特效白名单放行（100% 保留）；5 条发散回卷 3D 飘带基于招架点与人物后侧控制点贝塞尔+正弦扰动生成（~280 顶点 / 1 DrawCall）。',
+    tTags: ['原版 GP 100% 保留', '5 条不规则回卷飘带', '~280 顶点'],
+    rowMorph: '原 GP 点发散 5 条不规则飘带，尾部大弧绕回人物身侧/身后',
+    rowTime: '0.90s',
+    rowVanilla: '原版 GP 特效全部保留'
+  },
+  {
+    id: 5, num: '#6', short: '长按Y纳刀',
+    title: '#6 长按 Y 纳刀蓄能 · 3D 重力收束环（含派生残留）',
+    dur: 1.60, loop: true,
+    subModes: [
+      { id: 'hold', label: '长按 Y 蓄能持续' },
+      { id: 'linger', label: '派生出手 0.45s 身体残留' }
+    ],
+    frames: [
+      { t: 0.12, yaw: 2.95, pitch: 0.25, a: '瞬启纳刀', b: '0x114 首帧即出双倾角细重力环' },
+      { t: 0.50, yaw: 1.90, pitch: 0.34, a: '蓄能收束', b: '向心青白流丝 + 环身柔和护体微芒' },
+      { t: 0.82, yaw: 0.60, pitch: 0.22, a: '派生后残留', b: 'Y 攻击出手后身体光环优雅存留 0.45s' }
+    ],
+    visual: '长按 Y 进入 0x114 首帧瞬启：腰腹环绕双倾角反向重力刻线环 + 地面半密度不规则虚点等高微光（同款蓝圈聚散 S 弯风格）+ 向心收束气流丝。Y 派生攻击出手后身体光环优雅残留 0.45s，与原版节奏一致。',
+    vTags: ['首帧瞬启无延迟', '地面稀疏虚点微光', '双倾角反向重力环', '派生后残留 0.45s'],
+    tech: '在 valor_ls_state.c 新增 y_linger_timer（0.45s 优雅衰减），与原版长按 Y 攻击后的身体特效留存时间严格对齐；NRO 关闭原版蓝色纳刀烟雾。',
+    tTags: ['0x114/0x115 瞬启', '对齐原版残留时长', 'NRO 隐藏原版纳刀光'],
+    rowMorph: '双倾角反向 3D 重力细环 + 向心气流丝 + 柔和周身微芒',
+    rowTime: '长按全程 + 派生后残留 0.45s',
+    rowVanilla: 'Forge NRO 关闭原版蓝纳刀特效'
+  },
+  {
+    id: 6, num: '#7', short: 'Y派生/Y回等高',
+    title: '#7 长按 Y 派生 / Y 回 · 3D 立体星环青脉等高冲击',
+    dur: 0.62, loop: false,
+    subModes: [
+      { id: 'atk', label: 'Y 派生攻击（3D斜切 + 身体残留）' },
+      { id: 'evade', label: 'Y 回回避（3D水平反重力涡）' }
+    ],
+    frames: [
+      { t: 0.12, yaw: 2.85, pitch: 0.34, a: '0.07s 立体星闪', b: '3D 空间十字星芒 + 身上残留纳刀微光' },
+      { t: 0.38, yaw: 1.75, pitch: 0.48, a: '0.23s 稀疏虚点碗环', b: '密度减半（7 道）+ 聚散不规则 S 弯 + 3D 丝绸风带' },
+      { t: 0.72, yaw: 0.55, pitch: 0.66, a: '0.45s 俯视留白', b: '大块自然空白呼吸感 + 中心镂空 + 12 根 3D 飞针' }
+    ],
+    visual: '真 3D 立体空间结构 + 全面同步蓝圈参考图等高语言：由 3 组错层倾角丝绸风带壳 + 密度稀疏一倍的 7 道 3D 微弧碗面「不规则聚散 S 弯虚点青脉」+ 2 条纯白切线风丝 + 12 根 3D 飞针组成，部分象限紧束折弯、部分象限舒展留白，绝不密集成均质同心圆。',
+    vTags: ['密度减半 (7 道)', '不规则聚散 S 弯虚点', '真 3D 立体碗面', '保留长按 Y 残留'],
+    tech: '在 Vulkan 中使用统一标量地形场 + fwidth 均细虚点等高着色器，3 层低模 3D 弧带壳 + 3D 碗面等高网格（~420 顶点 / 1 Additive DrawCall）。',
+    tTags: ['Y 派生 0.58s / Y 回 0.62s', '与 #1 等高语言统一', 'NRO 隐藏原版爆发'],
+    rowMorph: '3D 错层丝绸壳 + 半密度不规则聚散 S 弯虚点碗面等高 + 12 针',
+    rowTime: '0.58s / 0.62s（+0.45s 残留）',
+    rowVanilla: 'Forge NRO 关闭原版派生/Y回蓝光'
+  },
+  {
+    id: 7, num: '#8', short: 'Y派生虚点刀光',
+    title: '#8 长按 Y 攻击及后续派生 · 超窄无交叉聚散 S 弯虚点刀光（非勇气独显 / 勇气叠加）',
+    dur: 0.58, loop: false,
+    subModes: [
+      { id: 'nonvalor_diag', label: '非勇气 · 独显超窄虚点刀光' },
+      { id: 'valor_diag',    label: '勇气态 · 与原勇气刀光叠加' },
+      { id: 'nonvalor_vert', label: '非勇气 · 踏步纵斩' },
+      { id: 'valor_vert',    label: '勇气态 · 纵斩叠加' }
+    ],
+    frames: [
+      { t: 0.50, yaw: 2.52, pitch: 0.62, subOverride: 'nonvalor_diag', a: '非勇气 · 超窄独显', b: '宽度约为勇气刀光 0.65x（刀尖窄带），独显清透无黏连' },
+      { t: 0.56, yaw: 2.22, pitch: 0.94, subOverride: 'nonvalor_diag', a: '俯视 · 无交叉聚散 S 弯', b: '4 道严格单调不交叉 S 弯细密虚点，局域紧束/外扇留白' },
+      { t: 0.54, yaw: 2.48, pitch: 0.66, subOverride: 'valor_diag',    a: '勇气态 · 与原刀光叠加', b: '在原版幅勇气刀光外缘叠入超窄 S 弯青色虚点刻度层' }
+    ],
+    visual: '严格按你的要求设计：① 宽度比 #3 勇气刀光更窄（约占近刀尖 ~16% 超窄带，约为勇气刀光宽度的 ~0.65 倍）；② 内部由 4 道严格单调无交叉的「聚散 S 弯 + 细密青色虚点刻度」构成，部分弧段极紧束贴刃、部分弧段舒展外扇并自然留白，线间留出清晰呼吸缝隙，外锋配极细冰白微光丝；③ 非勇气态下独显这层超窄虚点刀光；④ 勇气形态下直接与原有 #3 勇气刀光叠加，青色 S 弯虚点脉浮于原刀光外侧带之上。',
+    vTags: ['宽度短于勇气刀光 (~0.6x)', '严格无交叉聚散 S 弯', '细密青色虚点刻度', '非勇气独显 / 勇气叠加'],
+    tech: '状态机监听长按 Y (0x114/0x115) 转入太刀攻击 (group 0x10) 及后续连段派生（离招/回中立/翻滚即结束）；复用同一 6 点曲刃历史采样，GLSL 用解析反演标量场 + fwidth 均细虚点刻度绘制，单 Pass 零额外采样开销。',
+    tTags: ['长按 Y 攻击 + 后续连段', '复用曲刃历史采样', 'fwidth 均细虚点', '低 ALU 保 143 FPS'],
+    rowMorph: '超窄刀尖带 (~16%) × 4 道无交叉聚散 S 弯细密青色虚点刻度',
+    rowTime: '长按 Y 攻击及后续连段全程',
+    rowVanilla: '非勇气独显 / 勇气态与 #3 叠加'
+  }
+];
+
+/* =========================================================================
+   STATE & CONTROLS
+   ========================================================================= */
+let activeFx = 7; // Default to new #8 Hold-Y followup beaded S-wave contour slash
+let subMode = 'nonvalor_diag';
+let camMode = 'top45'; // Clear 3D perspective showing the entire narrow S-wave beaded arc
+let brightDesert = true;
+let slowMo = false;
+let paused = false;
+let tClock = 0;
+
+let camYaw = 2.40;
+let camPitch = 0.68;
+let camDist = 4.00;
+let dragging = false;
+let dragLastX = 0, dragLastY = 0;
+
+const stage = document.getElementById('stage3d');
+const sctx = stage.getContext('2d');
+const minis = [
+  document.getElementById('m0').getContext('2d'),
+  document.getElementById('m1').getContext('2d'),
+  document.getElementById('m2').getContext('2d')
+];
+
+/* =========================================================================
+   3D MATH & CAMERA PROJECTION
+   ========================================================================= */
+function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+function smoothstep(e0, e1, x) {
+  const t = clamp((x - e0) / (e1 - e0), 0, 1);
+  return t * t * (3 - 2 * t);
+}
+function lerp(a, b, t) { return a + (b - a) * t; }
+
+function makeCamera(yaw, pitch, dist, targetY, w, h) {
+  const cy = Math.cos(yaw), sy = Math.sin(yaw);
+  const cp = Math.cos(pitch), sp = Math.sin(pitch);
+  const ex = sy * cp * dist;
+  const ey = targetY + sp * dist;
+  const ez = cy * cp * dist;
+
+  // Forward = normalize(target - eye)
+  let fx = -ex, fy = targetY - ey, fz = -ez;
+  const fl = Math.hypot(fx, fy, fz) || 1;
+  fx /= fl; fy /= fl; fz /= fl;
+
+  // Right = normalize(cross(forward, worldUp(0,1,0)))
+  let rx = -fz, ry = 0, rz = fx;
+  const rl = Math.hypot(rx, rz) || 1;
+  rx /= rl; rz /= rl;
+
+  // Up = cross(right, forward)
+  const ux = ry * fz - rz * fy;
+  const uy = rz * fx - rx * fz;
+  const uz = rx * fy - ry * fx;
+
+  const fovScale = h * 0.96;
+  return { ex, ey, ez, fx, fy, fz, rx, ry, rz, ux, uy, uz, w, h, fovScale };
+}
+
+function project(cam, x, y, z) {
+  const dx = x - cam.ex, dy = y - cam.ey, dz = z - cam.ez;
+  const vz = dx * cam.fx + dy * cam.fy + dz * cam.fz;
+  if (vz < 0.15) return null;
+  const vx = dx * cam.rx + dy * cam.ry + dz * cam.rz;
+  const vy = dx * cam.ux + dy * cam.uy + dz * cam.uz;
+  const inv = cam.fovScale / vz;
+  return {
+    x: cam.w * 0.5 + vx * inv,
+    y: cam.h * 0.52 - vy * inv,
+    z: vz,
+    s: inv
+  };
+}
+
+function rotY(p, a) {
+  const c = Math.cos(a), s = Math.sin(a);
+  return [p[0] * c + p[2] * s, p[1], -p[0] * s + p[2] * c];
+}
+function rotX(p, a) {
+  const c = Math.cos(a), s = Math.sin(a);
+  return [p[0], p[1] * c - p[2] * s, p[1] * s + p[2] * c];
+}
+function rotZ(p, a) {
+  const c = Math.cos(a), s = Math.sin(a);
+  return [p[0] * c - p[1] * s, p[0] * s + p[1] * c, p[2]];
+}
+function add3(a, b) { return [a[0] + b[0], a[1] + b[1], a[2] + b[2]]; }
+
+/* =========================================================================
+   SCENE BACKDROP + 3D ARTICULATED GILBERTA + 6-POINT CURVED KEN175 KATANA
+   ========================================================================= */
+function draw3DBackdrop(ctx, cam, desert) {
+  const { w, h } = cam;
+  const bg = ctx.createLinearGradient(0, 0, 0, h);
+  if (desert) {
+    bg.addColorStop(0.0, '#364d62');
+    bg.addColorStop(0.34, '#6e7c82');
+    bg.addColorStop(0.50, '#a89674');
+    bg.addColorStop(0.72, '#8b7a5b');
+    bg.addColorStop(1.0, '#62543e');
+  } else {
+    bg.addColorStop(0.0, '#091017');
+    bg.addColorStop(0.50, '#101a24');
+    bg.addColorStop(1.0, '#090f15');
+  }
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, w, h);
+
+  // 3D ground grid (y = 0)
+  ctx.lineWidth = 1;
+  ctx.strokeStyle = desert ? 'rgba(65, 52, 34, 0.22)' : 'rgba(92, 242, 232, 0.10)';
+  const R = 4.2, step = 0.7;
+  for (let g = -R; g <= R + 0.01; g += step) {
+    const a1 = project(cam, g, 0, -R), a2 = project(cam, g, 0, R);
+    if (a1 && a2) { ctx.beginPath(); ctx.moveTo(a1.x, a1.y); ctx.lineTo(a2.x, a2.y); ctx.stroke(); }
+    const b1 = project(cam, -R, 0, g), b2 = project(cam, R, 0, g);
+    if (b1 && b2) { ctx.beginPath(); ctx.moveTo(b1.x, b1.y); ctx.lineTo(b2.x, b2.y); ctx.stroke(); }
+  }
+
+  // Contact shadow under character
+  const sh = project(cam, 0, 0.01, 0);
+  if (sh) {
+    const rx = 0.56 * sh.s, ry = 0.24 * sh.s * Math.max(0.35, Math.sin(Math.abs(camPitch) + 0.25));
+    const sg = ctx.createRadialGradient(sh.x, sh.y, 1, sh.x, sh.y, Math.max(4, rx));
+    sg.addColorStop(0, desert ? 'rgba(38, 28, 16, 0.52)' : 'rgba(0, 0, 0, 0.65)');
+    sg.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = sg;
+    ctx.beginPath();
+    ctx.ellipse(sh.x, sh.y, rx, ry, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+// Returns 6-point curved folding sickle-katana (ken175) in world 3D space
+function getBladeCurve(fxId, prog, sub) {
+  // Base 6 points in weapon local space (hilt -> hinge -> curved sickle tip)
+  const local = [
+    [0.00, 0.00, 0.00],
+    [0.34, 0.02, 0.00],
+    [0.74, 0.07, 0.02],
+    [1.16, 0.14, 0.05],
+    [1.56, 0.18, 0.10],
+    [1.92, 0.12, 0.16]
+  ];
+  let hilt = [0.22, 1.02, 0.18];
+  let yawA = 0.45, pitchA = -0.22, rollA = 0.1;
+
+  if (fxId === 0) { // Valor burst: raised heroic pose
+    hilt = [0.16, 1.38, 0.08];
+    yawA = 0.2 + prog * 0.4;
+    pitchA = -1.15;
+  } else if (fxId === 2 || fxId === 7) { // Valor slash / Hold-Y followup slash: 175 deg full sweep
+    const sweep = smoothstep(0.06, 0.62, prog);
+    const isVert = (sub === 'vert' || sub === 'nonvalor_vert' || sub === 'valor_vert');
+    if (isVert) {
+      hilt = [0.14, 1.24 - 0.18 * sweep, 0.22];
+      yawA = 0.05;
+      pitchA = lerp(-1.55, 0.95, sweep);
+    } else {
+      hilt = [0.10, 1.12 - 0.12 * sweep, 0.16];
+      yawA = lerp(-1.75, 1.65, sweep);
+      pitchA = lerp(-0.42, 0.34, sweep);
+      rollA = 0.35;
+    }
+  } else if (fxId === 3) { // Weapon glow: combat showcase sway
+    const sw = sub === 'swing' ? Math.sin(prog * Math.PI * 2) * 0.95 : Math.sin(prog * Math.PI * 2) * 0.22;
+    hilt = [0.24, 0.98, 0.16];
+    yawA = 0.55 + sw;
+    pitchA = -0.28 + Math.cos(prog * Math.PI * 2) * 0.12;
+  } else if (fxId === 4) { // GP counter guard
+    hilt = [-0.14, 1.16, 0.28];
+    yawA = 0.92 + smoothstep(0.1, 0.5, prog) * 0.45;
+    pitchA = -0.62;
+  } else if (fxId === 5) { // Hold-Y sheath
+    hilt = [-0.24, 0.88, 0.12];
+    yawA = 2.45;
+    pitchA = 0.12;
+  } else if (fxId === 6) { // Y followup slash / evade
+    if (sub === 'atk') {
+      const s = smoothstep(0.04, 0.45, prog);
+      hilt = [0.15, 1.06, 0.20];
+      yawA = lerp(-1.3, 1.45, s);
+      pitchA = lerp(-0.35, 0.22, s);
+    } else {
+      hilt = [-0.22, 0.92, 0.05];
+      yawA = 2.2 + prog * 0.6;
+      pitchA = 0.08;
+    }
+  }
+
+  return local.map(pt => {
+    let p = rotZ(pt, pitchA);
+    p = rotX(p, rollA);
+    p = rotY(p, yawA);
+    return add3(p, hilt);
+  });
+}
+
+function drawGilberta3D(ctx, cam, fxId, prog, sub, bottomCyanGlow) {
+  const polys = [];
+  const pushPoly = (pts3, fill, stroke, lw = 1) => {
+    const p2 = pts3.map(p => project(cam, p[0], p[1], p[2]));
+    if (p2.some(v => !v)) return;
+    const avgZ = p2.reduce((s, v) => s + v.z, 0) / p2.length;
+    polys.push({ p2, fill, stroke, lw, z: avgZ });
+  };
+
+  // Subtle dynamic crouch/lunge offset
+  const bob = Math.sin(prog * Math.PI * 2) * 0.025;
+  const skirtSway = Math.sin(prog * Math.PI * 2) * 0.05;
+
+  // Boots & stockings (legs)
+  const legL = [[-0.12, 0.78, 0.02], [-0.17, 0.03, 0.05]];
+  const legR = [[0.12, 0.78, -0.02], [0.18, 0.03, -0.04]];
+
+  // Multi-panel 3D Red Coat Skirt (8 radial facets so it has genuine 3D volume from EVERY angle!)
+  const skirtPanels = 8;
+  const yTop = 1.18 + bob, yMid = 0.78 + bob, yBot = 0.28 + bob;
+  const rTop = 0.16, rMid = 0.26, rBot = 0.42;
+
+  for (let i = 0; i < skirtPanels; i++) {
+    const a0 = (i / skirtPanels) * Math.PI * 2;
+    const a1 = ((i + 1) / skirtPanels) * Math.PI * 2;
+    const am = (a0 + a1) * 0.5;
+    // Front slit gap so legs show cleanly like Gilberta
+    if (Math.sin(am) > 0.78) continue;
+
+    const p0 = [Math.cos(a0) * rTop, yTop, Math.sin(a0) * rTop];
+    const p1 = [Math.cos(a1) * rTop, yTop, Math.sin(a1) * rTop];
+    const p2 = [Math.cos(a1) * rBot + skirtSway, yBot, Math.sin(a1) * rBot];
+    const p3 = [Math.cos(a0) * rBot + skirtSway, yBot, Math.sin(a0) * rBot];
+
+    // Simple directional + bottom cyan point light shading (L8)
+    const nx = Math.cos(am), nz = Math.sin(am);
+    const lDot = clamp(nx * 0.55 + nz * 0.45 + 0.55, 0.35, 1.0);
+    let r = Math.round(192 * lDot);
+    let g = Math.round(42 * lDot);
+    let b = Math.round(46 * lDot);
+    if (bottomCyanGlow > 0.01) {
+      r = Math.min(255, Math.round(r + 45 * bottomCyanGlow));
+      g = Math.min(255, Math.round(g + 165 * bottomCyanGlow));
+      b = Math.min(255, Math.round(b + 175 * bottomCyanGlow));
+    }
+    const isTrim = (i === 1 || i === 6);
+    const fill = isTrim
+      ? `rgb(${Math.round(38 * lDot)}, ${Math.round(40 * lDot)}, ${Math.round(46 * lDot)})`
+      : `rgb(${r},${g},${b})`;
+    pushPoly([p0, p1, p2, p3], fill, 'rgba(20,14,16,0.45)', 0.8);
+
+    // #2 Valor Persistent Skirt Triangular Gold-Amber Lattice (strictly waist-below!)
+    if (fxId === 1 && !isTrim) {
+      const m0 = [Math.cos(a0) * rMid + skirtSway * 0.4, yMid, Math.sin(a0) * rMid];
+      const m1 = [Math.cos(a1) * rMid + skirtSway * 0.4, yMid, Math.sin(a1) * rMid];
+      const wave = 0.5 + 0.5 * Math.sin(prog * Math.PI * 4 - i * 0.8);
+      const boost = sub === 'high' ? 1.25 : 0.95;
+      const alpha = clamp((0.35 + 0.55 * wave) * boost, 0.15, 0.98);
+      // Draw crisp glowing diamond/triangle lattice ribs on lower skirt panel
+      const midBot = [(p2[0] + p3[0]) * 0.5, (p2[1] + p3[1]) * 0.5, (p2[2] + p3[2]) * 0.5];
+      const midTop = [(m0[0] + m1[0]) * 0.5, (m0[1] + m1[1]) * 0.5, (m0[2] + m1[2]) * 0.5];
+      pushPoly([m0, m1, midBot], `rgba(255, 185, 72, ${(0.22 * alpha).toFixed(3)})`, `rgba(255, 228, 138, ${alpha.toFixed(3)})`, 1.35);
+      pushPoly([p3, midTop, p2], `rgba(255, 148, 45, ${(0.18 * alpha).toFixed(3)})`, `rgba(255, 214, 108, ${(0.85 * alpha).toFixed(3)})`, 1.15);
+    }
+  }
+
+  // Torso dark tactical vest
+  const torsoPts = [
+    [-0.15, 1.48 + bob, 0.07], [0.15, 1.48 + bob, 0.07],
+    [0.14, 1.12 + bob, 0.09], [-0.14, 1.12 + bob, 0.09]
+  ];
+  pushPoly(torsoPts, '#222730', '#11151b', 1);
+  const backPts = [
+    [-0.15, 1.48 + bob, -0.08], [0.15, 1.48 + bob, -0.08],
+    [0.14, 1.12 + bob, -0.09], [-0.14, 1.12 + bob, -0.09]
+  ];
+  pushPoly(backPts, '#9d2529', '#1b1114', 1);
+
+  // Dorsal white/silver mechanical circular core on upper back (user blue-circled area: "也加入红色晶格"!)
+  const dCoreY = 1.32 + bob, dCoreZ = -0.115, dCoreR = 0.075;
+  const coreRing = [];
+  for (let k = 0; k < 8; k++) {
+    const a = (k / 8) * Math.PI * 2;
+    coreRing.push([Math.cos(a) * dCoreR, dCoreY + Math.sin(a) * dCoreR, dCoreZ]);
+  }
+  pushPoly(coreRing, '#d6dce2', '#262d36', 1.0);
+  if (fxId === 1) {
+    const wave = 0.5 + 0.5 * Math.sin(prog * Math.PI * 4 + 0.6);
+    const boost = sub === 'high' ? 1.25 : 1.0;
+    const al = clamp((0.48 + 0.50 * wave) * boost, 0.25, 1.0);
+    const innerR = dCoreR * 0.84;
+    const triA = [[0, dCoreY + innerR, dCoreZ - 0.008], [-innerR * 0.86, dCoreY - innerR * 0.5, dCoreZ - 0.008], [innerR * 0.86, dCoreY - innerR * 0.5, dCoreZ - 0.008]];
+    const triB = [[0, dCoreY - innerR, dCoreZ - 0.009], [-innerR * 0.86, dCoreY + innerR * 0.5, dCoreZ - 0.009], [innerR * 0.86, dCoreY + innerR * 0.5, dCoreZ - 0.009]];
+    pushPoly(triA, `rgba(255, 86, 42, ${(0.55 * al).toFixed(3)})`, `rgba(255, 224, 128, ${al.toFixed(3)})`, 1.4);
+    pushPoly(triB, `rgba(255, 140, 48, ${(0.40 * al).toFixed(3)})`, `rgba(255, 236, 158, ${(0.95 * al).toFixed(3)})`, 1.2);
+  }
+
+  // 3D Red Sleeves (upper sleeve clean red; mid-to-cuff shows matching triangular lattice in #2!)
+  for (const side of [-1, 1]) {
+    const sh = [side * 0.17, 1.44 + bob, 0.0];
+    const mid = [side * 0.30, 1.24 + bob, 0.04];
+    const cuff = [side * 0.42, 1.04 + bob, 0.08];
+    const wU = 0.065, wM = 0.085, wC = 0.115;
+    // Upper sleeve (shoulder -> mid): clean red (never glows)
+    pushPoly(
+      [[sh[0], sh[1] + wU, sh[2] - wU], [mid[0], mid[1] + wM, mid[2] - wM], [mid[0], mid[1] - wM, mid[2] + wM], [sh[0], sh[1] - wU, sh[2] + wU]],
+      '#b82a2e', 'rgba(20,12,14,0.4)', 0.8
+    );
+    // Lower sleeve (mid -> cuff): flared red sleeve
+    const ls0 = [mid[0], mid[1] + wM, mid[2] - wM];
+    const ls1 = [cuff[0], cuff[1] + wC, cuff[2] - wC];
+    const ls2 = [cuff[0], cuff[1] - wC, cuff[2] + wC];
+    const ls3 = [mid[0], mid[1] - wM, mid[2] + wM];
+    pushPoly([ls0, ls1, ls2, ls3], '#c62f33', 'rgba(20,12,14,0.45)', 0.8);
+
+    // #2 Sleeve mid-to-cuff triangular lattice matching skirt scheme!
+    if (fxId === 1) {
+      const wave = 0.5 + 0.5 * Math.sin(prog * Math.PI * 4 + side);
+      const boost = sub === 'high' ? 1.25 : 0.98;
+      const al = clamp((0.40 + 0.52 * wave) * boost, 0.2, 0.98);
+      const cMid = [(ls1[0] + ls2[0]) * 0.5, (ls1[1] + ls2[1]) * 0.5, (ls1[2] + ls2[2]) * 0.5];
+      const mMid = [(ls0[0] + ls3[0]) * 0.5, (ls0[1] + ls3[1]) * 0.5, (ls0[2] + ls3[2]) * 0.5];
+      pushPoly([ls0, ls1, cMid], `rgba(255, 190, 76, ${(0.28 * al).toFixed(3)})`, `rgba(255, 232, 146, ${al.toFixed(3)})`, 1.35);
+      pushPoly([ls3, mMid, ls2], `rgba(255, 152, 48, ${(0.22 * al).toFixed(3)})`, `rgba(255, 218, 114, ${(0.88 * al).toFixed(3)})`, 1.2);
+      pushPoly([mMid, ls1, ls2], `rgba(255, 205, 95, ${(0.20 * al).toFixed(3)})`, `rgba(255, 240, 170, ${(0.92 * al).toFixed(3)})`, 1.15);
+    }
+  }
+
+  // Depth sort legs first
+  const drawBone = (a, b, col, width3d) => {
+    const pa = project(cam, a[0], a[1], a[2]);
+    const pb = project(cam, b[0], b[1], b[2]);
+    if (!pa || !pb) return;
+    ctx.strokeStyle = col;
+    ctx.lineWidth = Math.max(2, width3d * pa.s);
+    ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(pa.x, pa.y); ctx.lineTo(pb.x, pb.y); ctx.stroke();
+  };
+  drawBone(legL[0], legL[1], '#1d2028', 0.085);
+  drawBone(legR[0], legR[1], '#1d2028', 0.085);
+
+  // Sort & draw skirt/torso polygons back-to-front
+  polys.sort((a, b) => b.z - a.z);
+  for (const pl of polys) {
+    ctx.beginPath();
+    pl.p2.forEach((pt, idx) => idx === 0 ? ctx.moveTo(pt.x, pt.y) : ctx.lineTo(pt.x, pt.y));
+    ctx.closePath();
+    if (pl.fill) { ctx.fillStyle = pl.fill; ctx.fill(); }
+    if (pl.stroke) { ctx.strokeStyle = pl.stroke; ctx.lineWidth = pl.lw; ctx.stroke(); }
+  }
+
+  // Head + twin-tails (characteristic silhouette)
+  const hd = project(cam, 0, 1.66 + bob, 0);
+  if (hd) {
+    ctx.fillStyle = '#5c4133';
+    ctx.beginPath();
+    ctx.arc(hd.x, hd.y, Math.max(4, 0.135 * hd.s), 0, Math.PI * 2);
+    ctx.fill();
+    // Twin-tail 3D curves
+    for (const side of [-1, 1]) {
+      const t0 = project(cam, side * 0.11, 1.69 + bob, -0.04);
+      const t1 = project(cam, side * 0.34, 1.48 + bob, -0.14);
+      const t2 = project(cam, side * 0.28 + skirtSway, 1.12 + bob, -0.10);
+      if (t0 && t1 && t2) {
+        ctx.strokeStyle = '#6d4e3d';
+        ctx.lineWidth = Math.max(2.5, 0.068 * t0.s);
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(t0.x, t0.y);
+        ctx.quadraticCurveTo(t1.x, t1.y, t2.x, t2.y);
+        ctx.stroke();
+      }
+    }
+  }
+
+  // Curved 6-point ken175 Folding Sickle Longsword
+  const blade = getBladeCurve(fxId, prog, sub);
+  const bp = blade.map(p => project(cam, p[0], p[1], p[2]));
+  if (bp.every(Boolean)) {
+    // Handle (0..1)
+    ctx.strokeStyle = '#252a33';
+    ctx.lineWidth = Math.max(2.5, 0.045 * bp[0].s);
+    ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(bp[0].x, bp[0].y); ctx.lineTo(bp[1].x, bp[1].y); ctx.stroke();
+
+    // Base dark-blue scythe steel (1..5)
+    ctx.strokeStyle = '#265880';
+    ctx.lineWidth = Math.max(3, 0.062 * bp[2].s);
+    ctx.beginPath();
+    for (let i = 1; i < bp.length; i++) {
+      if (i === 1) ctx.moveTo(bp[i].x, bp[i].y); else ctx.lineTo(bp[i].x, bp[i].y);
+    }
+    ctx.stroke();
+
+    // #4 Valor Mode Forge NRO Native Blade-Hugging Mint-Cyan Surface Glaze (ZERO floating bar!)
+    const isValorSlashMode = (fxId === 7 && (sub === 'valor_diag' || sub === 'valor_vert'));
+    if (fxId === 3 || fxId === 2 || fxId === 0 || fxId === 4 || isValorSlashMode) {
+      const strong = fxId === 3 ? 1.0 : 0.45;
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      // Tight Fresnel surface halo hugging exact curved blade segments
+      ctx.strokeStyle = `rgba(56, 232, 224, ${(0.48 * strong).toFixed(3)})`;
+      ctx.lineWidth = Math.max(4, (fxId === 3 ? 0.115 : 0.085) * bp[2].s);
+      ctx.shadowColor = '#5cf2e8';
+      ctx.shadowBlur = fxId === 3 ? 14 : 7;
+      ctx.beginPath();
+      for (let i = 1; i < bp.length; i++) {
+        if (i === 1) ctx.moveTo(bp[i].x, bp[i].y); else ctx.lineTo(bp[i].x, bp[i].y);
+      }
+      ctx.stroke();
+
+      // Razor ice-white edge highlight sliding along the curved steel
+      const pulse = 0.65 + 0.35 * Math.sin(prog * Math.PI * 4);
+      ctx.strokeStyle = `rgba(225, 255, 253, ${(0.88 * strong * pulse).toFixed(3)})`;
+      ctx.lineWidth = Math.max(1.4, 0.026 * bp[2].s);
+      ctx.shadowBlur = 4;
+      ctx.beginPath();
+      for (let i = 1; i < bp.length; i++) {
+        if (i === 1) ctx.moveTo(bp[i].x, bp[i].y); else ctx.lineTo(bp[i].x, bp[i].y);
+      }
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+}
+
+/* =========================================================================
+   3D VFX PRIMITIVES (True 3D depth-split: back-of-character vs front-of-character!)
+   ========================================================================= */
+let gDepthPass = 0; // -1 = behind char, +1 = in front of char, 0 = all
+let gCharZ = 4.0;
+
+function passAccepts(zVal) {
+  if (gDepthPass === 0) return true;
+  return gDepthPass < 0 ? (zVal > gCharZ) : (zVal <= gCharZ);
+}
+
+function draw3DCurve(ctx, cam, pts3, strokeStyle, widthPx, blur = 0) {
+  const pts2 = pts3.map(p => project(cam, p[0], p[1], p[2]));
+  if (pts2.length < 2) return;
+  ctx.save();
+  ctx.strokeStyle = strokeStyle;
+  ctx.lineWidth = widthPx;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  if (blur > 0) { ctx.shadowColor = '#3cf0e6'; ctx.shadowBlur = blur; }
+  let open = false;
+  ctx.beginPath();
+  for (let i = 0; i < pts2.length - 1; i++) {
+    const a = pts2[i], b = pts2[i + 1];
+    if (!a || !b) { open = false; continue; }
+    const midZ = (a.z + b.z) * 0.5;
+    if (!passAccepts(midZ)) { open = false; continue; }
+    if (!open) { ctx.moveTo(a.x, a.y); open = true; }
+    ctx.lineTo(b.x, b.y);
+  }
+  ctx.stroke();
+  ctx.restore();
+}
+
+// Endfield-style beaded / cross-ticked topographic contour ribbon (matching user's blue-circled reference!)
+// Draws crisp closely-spaced perpendicular cyan beads/ticks along an irregular 3D S-curving contour line.
+function draw3DBeadedContour(ctx, cam, pts3, rgbStr, alpha, tickLenPx, spacingPx, lineW = 1.15) {
+  if (alpha <= 0.01 || pts3.length < 2) return;
+  const pts2 = pts3.map(p => project(cam, p[0], p[1], p[2]));
+  ctx.save();
+  ctx.strokeStyle = `rgba(${rgbStr}, ${alpha.toFixed(3)})`;
+  ctx.lineWidth = lineW;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  let acc = 0;
+  for (let i = 0; i < pts2.length - 1; i++) {
+    const a = pts2[i], b = pts2[i + 1];
+    if (!a || !b) { acc = 0; continue; }
+    const midZ = (a.z + b.z) * 0.5;
+    if (!passAccepts(midZ)) { acc = 0; continue; }
+    const dx = b.x - a.x, dy = b.y - a.y;
+    const segLen = Math.hypot(dx, dy);
+    if (segLen < 0.25) continue;
+    const tx = dx / segLen, ty = dy / segLen;
+    const nx = -ty, ny = tx;
+    let d = acc;
+    while (d <= segLen) {
+      const u = d / segLen;
+      const px = a.x + dx * u;
+      const py = a.y + dy * u;
+      // Slight perspective scaling on tick length
+      const zScale = clamp(4.2 / midZ, 0.55, 1.35);
+      const halfT = tickLenPx * 0.5 * zScale;
+      ctx.moveTo(px - nx * halfT, py - ny * halfT);
+      ctx.lineTo(px + nx * halfT, py + ny * halfT);
+      d += spacingPx * clamp(zScale, 0.72, 1.15);
+    }
+    acc = d - segLen;
+  }
+  ctx.stroke();
+  ctx.restore();
+}
+
+// Evaluates strictly NON-CROSSING Endfield-style topographic pinch-and-fan contour field!
+// Guaranteed monotonic in f (zero intersecting lines) yet compresses tightly in valleys (pinchScale ~0.26)
+// and fans wide apart into dramatic asymmetric S-lobes (pinchScale ~1.95) — 1:1 invertible in GLSL!
+function evalIrregularContourRadius(a, f, innerR, outerR, phase, seed) {
+  const span = outerR - innerR;
+  // Smooth organic S-bend shear along angle as f expands outward
+  const aS = a + 0.34 * Math.sin(a * 2.0 + 0.5 + seed) * f + 0.20 * Math.cos(a * 3.0 - 0.9 - phase * 0.35) * f;
+  // Strictly positive multi-lobe pinch/fan multiplier: tight valleys vs sweeping wide lobes
+  const swell = 0.96
+    + 0.48 * Math.sin(aS * 2.0 + 0.75 + seed)
+    + 0.36 * Math.cos(aS * 3.0 - 1.35 - phase * 0.25)
+    + 0.22 * Math.sin(aS * 5.0 + 0.45 + phase * 0.20)
+    + 0.12 * Math.cos(aS * 4.0 + 1.85);
+  const pinchScale = Math.max(0.26, swell);
+  // Subtle organic ripple on the inner boundary itself so it never looks like a rigid compass circle
+  const innerRipple = innerR * (1.0 + 0.055 * Math.sin(a * 3.0 + seed) + 0.035 * Math.cos(a * 2.0 - 0.8));
+  return innerRipple + span * Math.pow(f, 1.18) * pinchScale * 0.86;
+}
+
+// Organic visibility mask: inner 2 rings mostly continuous, outer rings break into big natural open pockets
+function evalIrregularContourGap(a, f, phase, seed) {
+  const m1 = Math.sin(a * 2.0 - 0.7 + f * 1.4 + seed) * 0.58;
+  const m2 = Math.cos(a * 3.0 + 1.5 - f * 2.1 + phase * 0.35) * 0.44;
+  const m3 = Math.sin(a * 5.0 + 0.4 + f * 1.2) * 0.20;
+  const v = m1 + m2 + m3;
+  const thresh = -0.72 + Math.pow(f, 1.05) * 0.88;
+  return v > thresh;
+}
+
+function draw3DRibbon(ctx, cam, edgeA, edgeB, fillStyle, edgeStroke = null, edgeW = 1.2) {
+  const a2 = edgeA.map(p => project(cam, p[0], p[1], p[2]));
+  const b2 = edgeB.map(p => project(cam, p[0], p[1], p[2]));
+  const n = Math.min(a2.length, b2.length);
+  if (n < 2) return;
+  ctx.fillStyle = fillStyle;
+  for (let i = 0; i < n - 1; i++) {
+    const p0 = a2[i], p1 = a2[i + 1], p2 = b2[i + 1], p3 = b2[i];
+    if (!p0 || !p1 || !p2 || !p3) continue;
+    const midZ = (p0.z + p1.z + p2.z + p3.z) * 0.25;
+    if (!passAccepts(midZ)) continue;
+    ctx.beginPath();
+    ctx.moveTo(p0.x, p0.y);
+    ctx.lineTo(p1.x, p1.y);
+    ctx.lineTo(p2.x, p2.y);
+    ctx.lineTo(p3.x, p3.y);
+    ctx.closePath();
+    ctx.fill();
+    if (edgeStroke) {
+      ctx.strokeStyle = edgeStroke;
+      ctx.lineWidth = edgeW;
+      ctx.beginPath();
+      ctx.moveTo(p0.x, p0.y);
+      ctx.lineTo(p1.x, p1.y);
+      ctx.stroke();
+    }
+  }
+}
+
+function draw3DStarFlash(ctx, cam, center3, radius, env, tiltZ = -0.25) {
+  if (env <= 0.01) return;
+  const c2 = project(cam, center3[0], center3[1], center3[2]);
+  if (!c2 || !passAccepts(c2.z)) return;
+  const rPx = radius * c2.s;
+  ctx.save();
+  ctx.translate(c2.x, c2.y);
+  ctx.rotate(tiltZ);
+  ctx.globalCompositeOperation = 'lighter';
+  const ray = (rx, ry, ang) => {
+    ctx.save();
+    ctx.rotate(ang);
+    const g = ctx.createLinearGradient(-rx, 0, rx, 0);
+    g.addColorStop(0, 'rgba(92,242,232,0)');
+    g.addColorStop(0.42, `rgba(128,255,248,${(0.75 * env).toFixed(3)})`);
+    g.addColorStop(0.50, `rgba(255,255,255,${(1.0 * env).toFixed(3)})`);
+    g.addColorStop(0.58, `rgba(128,255,248,${(0.75 * env).toFixed(3)})`);
+    g.addColorStop(1, 'rgba(92,242,232,0)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, rx, Math.max(1.2, ry), 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  };
+  ray(rPx * 1.15, rPx * 0.055, 0);
+  ray(rPx * 0.78, rPx * 0.045, Math.PI * 0.5);
+  ctx.restore();
+}
+
+function drawHoldYSheath3D(ctx, cam, prog, intensity, scaleScale = 1.0) {
+  if (intensity <= 0.01) return;
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+
+  // Soft hugging body aura veil (only draw in front pass so it doesn't double-blend)
+  const torsoC = project(cam, 0, 0.96, 0);
+  if (torsoC && gDepthPass >= 0) {
+    const rg = ctx.createRadialGradient(torsoC.x, torsoC.y, 2, torsoC.x, torsoC.y, 0.72 * torsoC.s * scaleScale);
+    rg.addColorStop(0, `rgba(140, 255, 248, ${(0.28 * intensity).toFixed(3)})`);
+    rg.addColorStop(0.55, `rgba(44, 224, 218, ${(0.18 * intensity).toFixed(3)})`);
+    rg.addColorStop(1, 'rgba(44, 224, 218, 0)');
+    ctx.fillStyle = rg;
+    ctx.beginPath();
+    ctx.arc(torsoC.x, torsoC.y, 0.72 * torsoC.s * scaleScale, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Two counter-rotating tilted 3D gravity rings with breathing gaps
+  for (let rIdx = 0; rIdx < 2; rIdx++) {
+    const tiltX = rIdx === 0 ? 0.28 : -0.34;
+    const tiltZ = rIdx === 0 ? -0.22 : 0.26;
+    const yBase = rIdx === 0 ? 0.92 : 1.04;
+    const rad = (rIdx === 0 ? 0.68 : 0.54) * scaleScale;
+    const spin = prog * Math.PI * 2 * (rIdx === 0 ? 1.0 : -1.35);
+
+    for (let s = 0; s < 3; s++) {
+      const a0 = spin + (s / 3) * Math.PI * 2;
+      const span = 1.42;
+      const pts = [];
+      for (let k = 0; k <= 18; k++) {
+        const a = a0 + (k / 18) * span;
+        let p = [Math.cos(a) * rad, 0, Math.sin(a) * rad];
+        p = rotX(p, tiltX);
+        p = rotZ(p, tiltZ);
+        pts.push([p[0], p[1] + yBase, p[2]]);
+      }
+      draw3DCurve(ctx, cam, pts,
+        rIdx === 0 ? `rgba(180, 255, 252, ${(0.78 * intensity).toFixed(3)})` : `rgba(80, 238, 230, ${(0.62 * intensity).toFixed(3)})`,
+        rIdx === 0 ? 1.8 : 1.3, 6);
+    }
+  }
+
+  // Ground half-density irregular beaded topographic shimmer under Hold-Y sheath
+  const gCount = 6;
+  const gInner = 0.56 * scaleScale, gOuter = 1.48 * scaleScale;
+  for (let i = 0; i < gCount; i++) {
+    const f = i / (gCount - 1);
+    const al = (0.28 + 0.34 * (1 - f)) * intensity;
+    let run = [];
+    const N = 84;
+    for (let k = 0; k <= N; k++) {
+      const a = (k / N) * Math.PI * 2 + prog * 0.55;
+      const vis = evalIrregularContourGap(a, f, prog * 1.4, 2.3);
+      if (vis) {
+        const rr = evalIrregularContourRadius(a, f, gInner, gOuter, prog * 1.4, 2.3);
+        run.push([Math.cos(a) * rr, 0.025, Math.sin(a) * rr]);
+      } else if (run.length > 1) {
+        draw3DBeadedContour(ctx, cam, run, '98, 245, 240', al, 3.6, 3.8, 1.05);
+        run = [];
+      } else {
+        run = [];
+      }
+    }
+    if (run.length > 1) draw3DBeadedContour(ctx, cam, run, '98, 245, 240', al, 3.6, 3.8, 1.05);
+  }
+
+  // Delicate inward-drifting vertical/spiral filaments
+  for (let i = 0; i < 8; i++) {
+    const ph = (prog * 1.4 + i / 8) % 1;
+    const r = lerp(0.95, 0.30, ph) * scaleScale;
+    const a = i * 1.35 + ph * 2.1;
+    const y0 = 0.42 + ph * 0.65;
+    const pts = [];
+    for (let k = 0; k <= 5; k++) {
+      const u = k / 5;
+      pts.push([Math.cos(a + u * 0.35) * (r + u * 0.08), y0 + u * 0.24, Math.sin(a + u * 0.35) * (r + u * 0.08)]);
+    }
+    const al = Math.sin(ph * Math.PI) * 0.65 * intensity;
+    draw3DCurve(ctx, cam, pts, `rgba(215, 255, 253, ${al.toFixed(3)})`, 1.2, 4);
+  }
+  ctx.restore();
+}
+
+/* =========================================================================
+   ALL 7 REDESIGNED 3D EFFECTS
+   ========================================================================= */
+function drawValorSlash3D(ctx, cam, fxId, prog, sub, desert, scaleK) {
+  const samples = 38;
+  const env = smoothstep(0.05, 0.14, prog) * (1 - smoothstep(0.72, 1.0, prog));
+  const headT = clamp(prog * 1.12, 0.07, 0.90);
+  // Long full-arc trail matching MHGU vanilla Valor slash length!
+  const tailT = Math.max(0.05, headT - 0.56);
+
+  if (env > 0.01 && headT > tailT + 0.01) {
+    const outerArc = [], innerTipArc = [], midTipArc = [], tailWispA = [], tailWispB = [];
+    for (let i = 0; i <= samples; i++) {
+      const u = i / samples; // 0 = feathered tail, 1 = razor-sharp leading tip
+      const ts = lerp(tailT, headT, u);
+      const curve = getBladeCurve(fxId, ts, sub);
+      const p3 = curve[3], p4 = curve[4], tip = curve[5];
+
+      // Narrow band ONLY near the blade tip (~24% width near tip, tapering smoothly to a fine point at the tail!)
+      const widthFrac = (0.24 + 0.05 * Math.sin(u * Math.PI)) * smoothstep(0.0, 0.28, u);
+      const innerPt = [
+        lerp(tip[0], p3[0], widthFrac * 1.45),
+        lerp(tip[1], p3[1], widthFrac * 1.45),
+        lerp(tip[2], p3[2], widthFrac * 1.45)
+      ];
+      const midPt = [
+        lerp(tip[0], innerPt[0], 0.45),
+        lerp(tip[1], innerPt[1], 0.45),
+        lerp(tip[2], innerPt[2], 0.45)
+      ];
+
+      outerArc.push(tip);
+      midTipArc.push(midPt);
+      innerTipArc.push(innerPt);
+
+      // Feathered outer & tail wispy filaments matching the user's green sketch strokes!
+      const dir = [tip[0] - p4[0], tip[1] - p4[1], tip[2] - p4[2]];
+      const dl = Math.hypot(dir[0], dir[1], dir[2]) || 1;
+      const flareA = (0.09 + 0.07 * (1 - u)) + Math.sin(u * 9) * 0.025;
+      const flareB = -0.05 - 0.06 * (1 - u) + Math.cos(u * 7) * 0.02;
+      tailWispA.push([tip[0] + dir[0] / dl * flareA, tip[1] + dir[1] / dl * flareA + 0.02 * (1 - u), tip[2] + dir[2] / dl * flareA]);
+      tailWispB.push([innerPt[0] + dir[0] / dl * flareB, innerPt[1] + dir[1] / dl * flareB - 0.02 * (1 - u), innerPt[2] + dir[2] / dl * flareB]);
+    }
+
+    // Subtle deep-teal backing ONLY on the narrow tip ribbon so it pops cleanly on bright sand
+    if (desert) {
+      ctx.save();
+      ctx.globalCompositeOperation = 'source-over';
+      draw3DRibbon(ctx, cam, outerArc, innerTipArc, `rgba(10, 96, 114, ${(0.36 * env).toFixed(3)})`);
+      ctx.restore();
+    }
+
+    // Narrow mint-cyan translucent tip band (NO wide inner pie-slice!)
+    draw3DRibbon(ctx, cam, outerArc, innerTipArc,
+      `rgba(62, 238, 232, ${(0.52 * env).toFixed(3)})`);
+    // Bright crisp cyan-white outer core ribbon
+    draw3DRibbon(ctx, cam, outerArc, midTipArc,
+      `rgba(198, 255, 253, ${(0.76 * env).toFixed(3)})`,
+      `rgba(255, 255, 255, ${(0.98 * env).toFixed(3)})`, 2.9 * scaleK);
+
+    // Pure-white razor leading edge strictly on the tip band
+    const leadCurve = getBladeCurve(fxId, headT, sub);
+    const leadStart = [
+      lerp(leadCurve[5][0], leadCurve[3][0], 0.36),
+      lerp(leadCurve[5][1], leadCurve[3][1], 0.36),
+      lerp(leadCurve[5][2], leadCurve[3][2], 0.36)
+    ];
+    draw3DCurve(ctx, cam, [leadStart, leadCurve[4], leadCurve[5]], `rgba(255, 255, 255, ${(0.98 * env).toFixed(3)})`, 3.4 * scaleK, 12);
+
+    // Feathered tail wind streaks (matching the user's green wispy tail lines)
+    draw3DCurve(ctx, cam, tailWispA.slice(0, 24), `rgba(92, 246, 234, ${(0.74 * env).toFixed(3)})`, 1.45 * scaleK, 6);
+    draw3DCurve(ctx, cam, tailWispB.slice(0, 18), `rgba(165, 255, 248, ${(0.62 * env).toFixed(3)})`, 1.15 * scaleK, 4);
+    // Thin outer secondary air filament near leading half
+    draw3DCurve(ctx, cam, tailWispA.slice(14), `rgba(242, 255, 255, ${(0.84 * env).toFixed(3)})`, 1.35 * scaleK, 6);
+  }
+}
+
+// #8 NEW: Ultra-narrow (~0.65x of Valor slash width) Non-Crossing Pinch-and-Fan S-Wave + Fine Beaded Cyan Tick Slash!
+// Solo in non-Valor Hold-Y attack & follow-up combo; stacked cleanly on top of #3 Valor slash in Valor mode!
+function drawYContourSlash3D(ctx, cam, fxId, prog, sub, desert, scaleK, stackedOnValor) {
+  const samples = 72;
+  const env = smoothstep(0.04, 0.12, prog) * (1 - smoothstep(0.72, 1.0, prog));
+  const headT = clamp(prog * 1.12, 0.07, 0.90);
+  const tailT = Math.max(0.05, headT - 0.56);
+  if (env <= 0.01 || headT <= tailT + 0.01) return;
+
+  // Precompute arc spine (tip) and narrower inner boundary (~16.5% blade tip width — clearly shorter than #3's 24-29%!)
+  const spine = [];
+  for (let i = 0; i <= samples; i++) {
+    const u = i / samples; // 0 = tail, 1 = leading blade edge
+    const ts = lerp(tailT, headT, u);
+    const curve = getBladeCurve(fxId, ts, sub);
+    const p3 = curve[3], tip = curve[5];
+
+    // Clearly narrower than #3 Valor slash (~0.65x width), tapering delicately at tail
+    const widthFrac = (0.165 + 0.022 * Math.sin(u * Math.PI)) * smoothstep(0.0, 0.18, u);
+    const innerPt = [
+      lerp(tip[0], p3[0], widthFrac * 1.45),
+      lerp(tip[1], p3[1], widthFrac * 1.45),
+      lerp(tip[2], p3[2], widthFrac * 1.45)
+    ];
+    // Slight out-of-plane lift when stacked so it reads crisply above Valor slash in 3D
+    const liftY = stackedOnValor ? 0.022 : 0.0;
+    spine.push({
+      u,
+      tip:   [tip[0], tip[1] + liftY, tip[2]],
+      inner: [innerPt[0], innerPt[1] + liftY, innerPt[2]]
+    });
+  }
+
+  // Ultra-subtle translucent cyan whisper ONLY along the outermost third in solo mode (no heavy grey/teal solid strip!)
+  if (!stackedOnValor) {
+    const mistA = spine.map(s => s.tip);
+    const mistB = spine.map(s => [
+      lerp(s.tip[0], s.inner[0], 0.36),
+      lerp(s.tip[1], s.inner[1], 0.36),
+      lerp(s.tip[2], s.inner[2], 0.36)
+    ]);
+    draw3DRibbon(ctx, cam, mistA, mistB, `rgba(68, 240, 236, ${(0.12 * env).toFixed(3)})`);
+  }
+
+  // 4 strictly NON-CROSSING longitudinal pinch-and-fan S-wave beaded cyan contour lines!
+  // 4 lines (vs 5) + crisp fine short ticks keep every S-bend & open pocket razor-separated!
+  const lineCount = 4;
+  const phase = prog * 2.0;
+  for (let li = 0; li < lineCount; li++) {
+    const f = li / (lineCount - 1); // 0 = outermost blade-tip contour .. 1 = innermost contour of narrow strip
+    let run = [];
+    const flushRun = () => {
+      if (run.length < 2) { run = []; return; }
+      const isOuter = (li === 0);
+      const tickLen = (isOuter ? 2.8 : (2.4 - 0.3 * f)) * scaleK;
+      const tickSp  = (3.2 + 0.55 * f) * scaleK;
+      const tickW   = (isOuter ? 1.18 : 1.02) * scaleK;
+
+      // Crisp dark-teal drop-contrast ONLY behind each individual beaded line (so ticks pop cleanly on bright desert & over white Valor core, with ZERO muddy ribbon!)
+      if (desert || stackedOnValor) {
+        ctx.save();
+        ctx.globalCompositeOperation = 'source-over';
+        const backA = stackedOnValor ? (0.72 - 0.18 * f) * env : (0.42 - 0.12 * f) * env;
+        draw3DBeadedContour(ctx, cam, run, stackedOnValor ? '4, 118, 138' : '8, 86, 102', backA,
+          tickLen + 1.1 * scaleK, tickSp, tickW + 0.55 * scaleK);
+        ctx.restore();
+      }
+
+      const rgb = stackedOnValor
+        ? (isOuter ? '130, 255, 252' : '46, 236, 234')
+        : (isOuter ? '192, 255, 253' : '88, 248, 244');
+      const al = (isOuter ? 0.96 : (0.86 - 0.22 * f)) * env;
+      draw3DBeadedContour(ctx, cam, run, rgb, al, tickLen, tickSp, tickW);
+      run = [];
+    };
+
+    for (let i = 0; i <= samples; i++) {
+      const s = spine[i];
+      const u = s.u;
+
+      // Dramatic, smooth S-bend phase shear along arc u (1:1 invertible in GLSL!)
+      const uS = u + 0.085 * Math.sin(u * Math.PI * 3.0 + 0.45) * f
+                   + 0.045 * Math.cos(u * Math.PI * 5.0 - 0.85 - phase * 0.22) * f;
+
+      // High-contrast strictly positive pinch/fan envelope: tight 0.18 pinch valleys vs sweeping 1.42 S-wave fans!
+      const swell = 0.72
+        + 0.46 * Math.sin(uS * Math.PI * 3.2 + 0.35)
+        + 0.28 * Math.cos(uS * Math.PI * 5.4 - 1.10 - phase * 0.18)
+        + 0.12 * Math.sin(uS * Math.PI * 7.8 + 0.90);
+      const pinchScale = Math.max(0.16, swell);
+
+      // Organic outer S-wave undulation so line 0 itself weaves smoothly without ever crossing line 1..3!
+      const outerRipple = 0.11 * Math.sin(u * Math.PI * 3.6 + 0.30) + 0.055 * Math.cos(u * Math.PI * 5.8 - 0.75);
+      // Strictly monotonic in f => ZERO crossings guaranteed!
+      const vPos = outerRipple + Math.pow(f, 1.18) * pinchScale * 0.86;
+
+      // Organic gap mask: outermost line continuous on leading half, inner/tail lines open wide natural breathing gaps
+      const g1 = Math.sin(u * Math.PI * 3.4 - 0.5 + f * 2.1) * 0.56;
+      const g2 = Math.cos(u * Math.PI * 6.0 + 1.2 - f * 2.5 + phase * 0.28) * 0.44;
+      const gVal = g1 + g2;
+      const gThresh = -0.92 + Math.pow(f, 1.05) * 0.86 + (1.0 - u) * 0.38;
+      const visible = (u > 0.04) && (gVal > gThresh);
+
+      if (visible) {
+        const px = lerp(s.tip[0], s.inner[0], vPos);
+        const py = lerp(s.tip[1], s.inner[1], vPos);
+        const pz = lerp(s.tip[2], s.inner[2], vPos);
+        run.push([px, py, pz]);
+      } else {
+        flushRun();
+      }
+    }
+    flushRun();
+  }
+
+  // Razor-delicate ice-white leading tip filament (only leading 45% of arc, keeps blade precision crisp!)
+  const leadStartIdx = Math.floor(samples * 0.52);
+  const edgePts = spine.slice(leadStartIdx).map(s => s.tip);
+  draw3DCurve(ctx, cam, edgePts, `rgba(236, 255, 254, ${((stackedOnValor ? 0.65 : 0.84) * env).toFixed(3)})`, 1.2 * scaleK, 5);
+}
+function drawEffect3D(ctx, cam, fxId, prog, sub, desert) {
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  const scaleK = cam.w < 320 ? 0.62 : 1.0;
+
+  /* -----------------------------------------------------------------------
+     #1 VALOR BURST (8-Layer 3D Anti-Gravity Ascension)
+     ----------------------------------------------------------------------- */
+  if (fxId === 0) {
+    const env = smoothstep(0.0, 0.08, prog) * (1 - smoothstep(0.68, 1.0, prog));
+    const expand = smoothstep(0.0, 0.85, prog);
+
+    // L1: Ground HALF-DENSITY (8 lines vs 16) strongly irregular pinching-and-fanning beaded cyan contour lines!
+    // Matches user's blue-circled Endfield reference: sleek bundled S-curves + wide open pockets + beaded cyan ticks
+    const innerG = 0.48 + 0.54 * expand;
+    const outerG = 1.25 + 1.45 * expand;
+    const gRings = 8;
+    for (let i = 0; i < gRings; i++) {
+      const f = i / (gRings - 1);
+      const rf = smoothstep(0.0, 0.12, f) * (1 - smoothstep(0.76, 1.0, f));
+      const crest = Math.exp(-Math.pow((f - 0.38) * 2.8, 2));
+      const al = (0.32 + 0.54 * crest) * (0.45 + 0.55 * rf) * env;
+      if (al < 0.02) continue;
+
+      const N = 110;
+      let run = [];
+      for (let k = 0; k <= N; k++) {
+        const a = (k / N) * Math.PI * 2 + prog * 0.55;
+        const vis = evalIrregularContourGap(a, f, prog * 1.6, 0.4);
+        if (vis) {
+          const r = evalIrregularContourRadius(a, f, innerG, outerG, prog * 1.6, 0.4);
+          run.push([Math.cos(a) * r, 0.025 + f * 0.035, Math.sin(a) * r]);
+        } else if (run.length > 1) {
+          const rgb = crest > 0.45 ? '142, 255, 250' : '82, 240, 236';
+          draw3DBeadedContour(ctx, cam, run, rgb, al, (4.2 + 1.4 * crest) * scaleK, (3.4 + 0.6 * f) * scaleK, (1.15 + 0.35 * crest) * scaleK);
+          run = [];
+        } else {
+          run = [];
+        }
+      }
+      if (run.length > 1) {
+        const rgb = crest > 0.45 ? '142, 255, 250' : '82, 240, 236';
+        draw3DBeadedContour(ctx, cam, run, rgb, al, (4.2 + 1.4 * crest) * scaleK, (3.4 + 0.6 * f) * scaleK, (1.15 + 0.35 * crest) * scaleK);
+      }
+    }
+
+    // Crisp luminous inner cyan anchor ring separating the hollowed center from the outer beaded contour field
+    {
+      const ringPts = [];
+      for (let k = 0; k <= 48; k++) {
+        const a = (k / 48) * Math.PI * 2;
+        const r0 = innerG * (0.96 + 0.03 * Math.sin(a * 3 + prog * 4));
+        ringPts.push([Math.cos(a) * r0, 0.04, Math.sin(a) * r0]);
+      }
+      draw3DCurve(ctx, cam, ringPts, `rgba(115, 252, 248, ${(0.82 * env).toFixed(3)})`, 3.2 * scaleK, 10);
+      draw3DCurve(ctx, cam, ringPts, `rgba(235, 255, 255, ${(0.72 * env).toFixed(3)})`, 1.3 * scaleK, 4);
+    }
+
+    // L2-L3: 3D Ascending Asymmetric Silk-Wind Cylinder Ribbons (hollow center!)
+    if (sub !== 'clean') {
+      for (let b = 0; b < 4; b++) {
+        const a0 = (b / 4) * Math.PI * 2 + prog * 1.9;
+        const span = 1.55;
+        const eA = [], eB = [];
+        for (let k = 0; k <= 22; k++) {
+          const u = k / 22;
+          const a = a0 + u * span;
+          const taper = Math.sin(u * Math.PI);
+          const rad = (0.68 + 0.95 * expand) + Math.sin(a * 3) * 0.08 + u * 0.16;
+          const yMid = 0.25 + u * 1.35 + prog * 0.35;
+          const hHalf = (0.18 + 0.14 * (1 - prog)) * taper;
+          eA.push([Math.cos(a) * rad, yMid + hHalf, Math.sin(a) * rad]);
+          eB.push([Math.cos(a) * rad, Math.max(0.02, yMid - hHalf), Math.sin(a) * rad]);
+        }
+        draw3DRibbon(ctx, cam, eA, eB,
+          `rgba(72, 240, 232, ${(0.24 * env).toFixed(3)})`,
+          `rgba(235, 255, 254, ${(0.72 * env).toFixed(3)})`, 1.4 * scaleK);
+      }
+    }
+
+    // L4: Crisp vertical ice-white ascending spire needles (halved height per user request!)
+    const spEnv = smoothstep(0.0, 0.08, prog) * (1 - smoothstep(0.32, 0.72, prog));
+    if (spEnv > 0.01) {
+      for (let i = 0; i < 10; i++) {
+        const a = (i / 10) * Math.PI * 2 + 0.22;
+        const rad = 0.62 + (i % 3) * 0.18 + prog * 0.45;
+        const hTip = (0.48 + (i % 4) * 0.17) * smoothstep(0.0, 0.28, prog);
+        const tiltOut = 0.10 + (i % 3) * 0.06;
+        const base = [Math.cos(a) * rad, 0.10, Math.sin(a) * rad];
+        const tip = [Math.cos(a) * (rad + tiltOut), 0.10 + hTip, Math.sin(a) * (rad + tiltOut)];
+        const sideV = [-Math.sin(a) * 0.042, 0, Math.cos(a) * 0.042];
+        draw3DRibbon(ctx, cam,
+          [add3(base, sideV), tip],
+          [[base[0] - sideV[0], base[1], base[2] - sideV[2]], tip],
+          `rgba(225, 255, 254, ${(0.88 * spEnv).toFixed(3)})`,
+          `rgba(255, 255, 255, ${(0.95 * spEnv).toFixed(3)})`, 1.2 * scaleK);
+      }
+    }
+
+    // L5: Dual tilted orbital shockwave rings
+    for (let r = 0; r < 2; r++) {
+      const tiltX = r === 0 ? 0.24 : -0.30;
+      const rad = (0.55 + 1.55 * expand) * (r === 0 ? 1.0 : 0.82);
+      const pts = [];
+      for (let k = 0; k <= 36; k++) {
+        const a = (k / 36) * Math.PI * 2;
+        let p = [Math.cos(a) * rad, 0, Math.sin(a) * rad];
+        p = rotX(p, tiltX);
+        pts.push([p[0], p[1] + 0.65 + r * 0.32, p[2]]);
+      }
+      draw3DCurve(ctx, cam, pts, `rgba(220, 255, 253, ${(0.58 * env).toFixed(3)})`, (r === 0 ? 2.1 : 1.3) * scaleK, 8);
+    }
+  }
+
+  /* -----------------------------------------------------------------------
+     #2 SKIRT + LOWER SLEEVE LATTICE (Original clean scheme — no extra sparkles)
+     ----------------------------------------------------------------------- */
+  else if (fxId === 1) {
+    // Clean original cloth-surface lattice only (drawn on 3D red skirt + mid-to-cuff sleeves above)
+  }
+
+  /* -----------------------------------------------------------------------
+     #3 VALOR SLASH: NARROW NEAR-TIP BAND (~25% WIDTH) × FULL VANILLA ARC LENGTH
+     ----------------------------------------------------------------------- */
+  else if (fxId === 2) {
+    drawValorSlash3D(ctx, cam, 2, prog, sub, desert, scaleK);
+  }
+
+  /* -----------------------------------------------------------------------
+     #4 VALOR WEAPON GLOW: SLEEK BLADE-HUGGING 3-STRAND BRAIDED LIGHT FLOW (1 CRISP WHITE + 2 SOFT MINT)
+     ----------------------------------------------------------------------- */
+  else if (fxId === 3) {
+    const blade = getBladeCurve(3, prog, sub);
+    const steps = 48;
+    const flowPhase = prog * Math.PI * 2.0;
+    const lightWave = prog * 1.8;
+
+    // 3 sleek braided energy veins with enlarged outer radius (10.2–12.2cm in-game) so they CLEAR the katana steel cleanly!
+    // strand 0: bright crisp pure-white primary flowing vein
+    // strand 1 & 2: vivid translucent mint-cyan braided secondary veins
+    const strands = [
+      { turns: 1.55, radScale: 0.092, phase: 0.0,  dir:  1.0, isCore: true  },
+      { turns: 1.85, radScale: 0.112, phase: 2.1,  dir: -1.1, isCore: false },
+      { turns: 1.35, radScale: 0.104, phase: 4.2,  dir:  0.85,isCore: false }
+    ];
+
+    for (let sIdx = 0; sIdx < strands.length; sIdx++) {
+      const st = strands[sIdx];
+      const pts = [];
+
+      for (let k = 0; k <= steps; k++) {
+        const u = k / steps; // 0 = guard/hilt, 1 = curved sickle tip
+        const segF = 1 + u * 4.0;
+        const idx = Math.min(4, Math.floor(segF));
+        const frac = segF - idx;
+        const cx = lerp(blade[idx][0], blade[idx + 1][0], frac);
+        const cy = lerp(blade[idx][1], blade[idx + 1][1], frac);
+        const cz = lerp(blade[idx][2], blade[idx + 1][2], frac);
+
+        let tx = blade[idx + 1][0] - blade[idx][0];
+        let ty = blade[idx + 1][1] - blade[idx][1];
+        let tz = blade[idx + 1][2] - blade[idx][2];
+        const tl = Math.hypot(tx, ty, tz) || 1;
+        tx /= tl; ty /= tl; tz /= tl;
+
+        let ux = -tz, uy = 0, uz = tx;
+        let ul = Math.hypot(ux, uy, uz);
+        if (ul < 0.01) { ux = 0; uy = 1; uz = 0; ul = 1; }
+        ux /= ul; uy /= ul; uz /= ul;
+        const vx = ty * uz - tz * uy;
+        const vy = tz * ux - tx * uz;
+        const vz = tx * uy - ty * ux;
+
+        // Tight sleek blade-hugging envelope: tapers smoothly to zero at hilt & tip
+        const envR = Math.sin(u * Math.PI);
+        const rad = st.radScale * (0.25 + 0.75 * envR);
+        const a = u * st.turns * Math.PI * 2 - flowPhase * st.dir + st.phase;
+        const ca = Math.cos(a), sa = Math.sin(a);
+
+        pts.push([
+          cx + (ux * ca + vx * sa) * rad,
+          cy + (uy * ca + vy * sa) * rad,
+          cz + (uz * ca + vz * sa) * rad
+        ]);
+      }
+
+      // Per-segment traveling luminous shimmer from hilt -> tip
+      for (let k = 0; k < steps; k++) {
+        const u = (k + 0.5) / steps;
+        const endFade = smoothstep(0.0, 0.08, u) * (1 - smoothstep(0.90, 1.0, u));
+        const w = 0.5 + 0.5 * Math.sin((u * 1.8 - lightWave + sIdx * 0.37) * Math.PI * 2);
+        const pulse = Math.pow(w, 1.8);
+        const seg = [pts[k], pts[k + 1]];
+
+        if (st.isCore) {
+          const al = (0.58 + 0.42 * pulse) * endFade;
+          draw3DCurve(ctx, cam, seg, `rgba(92, 246, 238, ${(al * 0.56).toFixed(3)})`, (4.2 + pulse * 2.2) * scaleK, 9);
+          draw3DCurve(ctx, cam, seg, `rgba(248, 255, 255, ${al.toFixed(3)})`, (2.0 + pulse * 1.4) * scaleK, 5);
+        } else {
+          const al = (0.34 + 0.52 * pulse) * endFade;
+          draw3DCurve(ctx, cam, seg, `rgba(82, 244, 236, ${al.toFixed(3)})`, (1.7 + pulse * 1.15) * scaleK, 6);
+        }
+      }
+    }
+  }
+
+  /* -----------------------------------------------------------------------
+     #5 GP COUNTER: LONG FLOWING SILK RIBBONS RADIATING FROM VANILLA GP POINT & SWEEPING PAST HUNTER
+     ----------------------------------------------------------------------- */
+  else if (fxId === 4) {
+    const env = smoothstep(0.0, 0.08, prog) * (1 - smoothstep(0.74, 1.0, prog));
+
+    // Preserved Vanilla GP Parry Flash Origin (in front of hunter's guard)
+    const gpOrigin = [0.06, 1.18, 0.56];
+    const vanEnv = smoothstep(0.0, 0.06, prog) * (1 - smoothstep(0.16, 0.44, prog));
+    if (vanEnv > 0.01) {
+      draw3DStarFlash(ctx, cam, gpOrigin, 0.78 + prog * 0.35, vanEnv * 0.95, -0.22);
+      const rr = 0.22 + 0.56 * smoothstep(0.0, 0.38, prog);
+      const rpts = [];
+      for (let k = 0; k <= 28; k++) {
+        const a = (k / 28) * Math.PI * 2;
+        rpts.push([gpOrigin[0] + Math.cos(a) * rr, gpOrigin[1] + Math.sin(a) * rr, gpOrigin[2]]);
+      }
+      draw3DCurve(ctx, cam, rpts, `rgba(255, 250, 225, ${(0.72 * vanEnv).toFixed(3)})`, 2.0 * scaleK, 8);
+    }
+
+    // Longer, more sweeping graceful ribbons dispersing at varied heights/depths past the hunter
+    const curves = [
+      { p1: [-1.28, 1.62, 0.82], p2: [-1.85, 1.28, -0.42], p3: [-1.22, 0.68, -1.85], wobF: 1.55, wobA: 0.16, ph: 0.4, wMax: 0.105 },
+      { p1: [ 1.24, 1.48, 0.78], p2: [ 1.78, 0.96, -0.54], p3: [ 1.04, 0.36, -1.72], wobF: 1.75, wobA: 0.17, ph: 1.8, wMax: 0.110 },
+      { p1: [-0.94, 0.80, 1.02], p2: [-1.45, 0.50, -0.14], p3: [-0.62, 0.22, -1.42], wobF: 1.45, wobA: 0.13, ph: 3.1, wMax: 0.090 },
+      { p1: [ 0.98, 1.98, 0.50], p2: [ 1.42, 1.82, -0.68], p3: [ 0.48, 1.32, -2.02], wobF: 1.65, wobA: 0.15, ph: 4.3, wMax: 0.098 },
+      { p1: [-0.48, 2.02, 0.58], p2: [-0.96, 1.86, -0.58], p3: [-0.36, 1.54, -1.86], wobF: 1.35, wobA: 0.14, ph: 5.4, wMax: 0.086 }
+    ];
+
+    // Much longer visible ribbon body! Head shoots out swiftly while tail trails far behind (~68-78% of full arc!)
+    const headS = smoothstep(0.0, 0.62, prog);
+    const tailS = smoothstep(0.32, 1.0, prog) * 0.78;
+
+    const evalCurve = (c, s) => {
+      const om = 1 - s;
+      const b0 = om * om * om;
+      const b1 = 3 * om * om * s;
+      const b2 = 3 * om * s * s;
+      const b3 = s * s * s;
+      const x0 = b0 * gpOrigin[0] + b1 * c.p1[0] + b2 * c.p2[0] + b3 * c.p3[0];
+      const y0 = b0 * gpOrigin[1] + b1 * c.p1[1] + b2 * c.p2[1] + b3 * c.p3[1];
+      const z0 = b0 * gpOrigin[2] + b1 * c.p1[2] + b2 * c.p2[2] + b3 * c.p3[2];
+      // Gentle, fluid calligraphic silk undulation (smooth & natural, not zig-zaggy!)
+      const wEnv = Math.sin(s * Math.PI) * (0.55 + 0.45 * s);
+      const wx = Math.sin(s * c.wobF * Math.PI + c.ph + prog * 2.2) * c.wobA * wEnv;
+      const wy = Math.cos(s * (c.wobF * 0.85) * Math.PI - c.ph + prog * 1.8) * c.wobA * 0.72 * wEnv;
+      const wz = Math.sin(s * (c.wobF * 1.10) * Math.PI + c.ph * 0.6) * c.wobA * 0.55 * wEnv;
+      return [x0 + wx, Math.max(0.06, y0 + wy), z0 + wz];
+    };
+
+    if (env > 0.01 && headS > tailS + 0.01) {
+      for (let r = 0; r < curves.length; r++) {
+        const c = curves[r];
+        const steps = 40;
+        const eA = [], eB = [], core = [];
+        for (let k = 0; k <= steps; k++) {
+          const u = k / steps;
+          const s = lerp(tailS, headS, u);
+          const pt = evalCurve(c, s);
+          const ptNext = evalCurve(c, Math.min(1, s + 0.02));
+          let tx = ptNext[0] - pt[0], ty = ptNext[1] - pt[1], tz = ptNext[2] - pt[2];
+          const tl = Math.hypot(tx, ty, tz) || 1;
+          tx /= tl; ty /= tl; tz /= tl;
+          // Ribbon normal (cross tangent with slight twisted up-vector so ribbon turns gracefully in 3D!)
+          const twist = s * 2.4 + r * 0.9;
+          const ux = Math.sin(twist) * 0.4, uy = Math.cos(twist), uz = Math.sin(twist) * 0.4;
+          let nx = ty * uz - tz * uy, ny = tz * ux - tx * uz, nz = tx * uy - ty * ux;
+          const nl = Math.hypot(nx, ny, nz) || 1;
+          nx /= nl; ny /= nl; nz /= nl;
+
+          const taper = Math.sin(u * Math.PI) * (0.5 + 0.5 * (1 - u * 0.25));
+          const hw = c.wMax * taper;
+          eA.push([pt[0] + nx * hw, Math.max(0.05, pt[1] + ny * hw), pt[2] + nz * hw]);
+          eB.push([pt[0] - nx * hw, Math.max(0.05, pt[1] - ny * hw), pt[2] - nz * hw]);
+          core.push(pt);
+        }
+
+        if (desert) {
+          ctx.save();
+          ctx.globalCompositeOperation = 'source-over';
+          draw3DRibbon(ctx, cam, eA, eB, `rgba(14, 108, 122, ${(0.28 * env).toFixed(3)})`);
+          ctx.restore();
+        }
+        draw3DRibbon(ctx, cam, eA, eB,
+          `rgba(84, 246, 238, ${(0.46 * env).toFixed(3)})`,
+          `rgba(225, 255, 253, ${(0.86 * env).toFixed(3)})`, 1.45 * scaleK);
+        draw3DCurve(ctx, cam, core, `rgba(255, 255, 255, ${(0.95 * env).toFixed(3)})`, 1.7 * scaleK, 8);
+      }
+    }
+  }
+
+  /* -----------------------------------------------------------------------
+     #6 HOLD-Y SHEATH GRAVITY FIELD (+ Post-Attack Linger Demo)
+     ----------------------------------------------------------------------- */
+  else if (fxId === 5) {
+    if (sub === 'linger') {
+      const lingerEnv = 1 - smoothstep(0.18, 0.92, prog);
+      drawHoldYSheath3D(ctx, cam, prog, lingerEnv, 1.0 + prog * 0.16);
+    } else {
+      const pulse = 0.88 + 0.12 * Math.sin(prog * Math.PI * 4);
+      drawHoldYSheath3D(ctx, cam, prog, pulse, 1.0);
+    }
+  }
+
+  /* -----------------------------------------------------------------------
+     #7 HOLD-Y FOLLOWUP / Y-EVADE: TRUE 3D VOLUMETRIC ASTRAL CONTOUR + LINGER
+     ----------------------------------------------------------------------- */
+  else if (fxId === 6) {
+    const isAtk = sub === 'atk';
+    const env = smoothstep(0.0, 0.08, prog) * (1 - smoothstep(0.64, 1.0, prog));
+    const expand = smoothstep(0.0, 0.84, prog);
+
+    // 7a. Lingering Hold-Y Sheath Body Aura during Y-followup attack (matches vanilla ~0.45s linger!)
+    if (isAtk) {
+      const lingerFade = 1 - smoothstep(0.15, 0.82, prog);
+      if (lingerFade > 0.02) {
+        drawHoldYSheath3D(ctx, cam, prog * 0.8, lingerFade * 0.88, 0.94);
+      }
+    }
+
+    // 7b. 3D Volumetric Multi-Shell Tilted Orbital Silk-Wind Ribbons (NOT a flat 2D billboard!)
+    const shellTiltX = isAtk ? 0.34 : 0.08;
+    const shellTiltZ = isAtk ? -0.36 : 0.04;
+    const yOrigin = isAtk ? 1.02 : 0.72;
+    const rInner = 0.56 + 0.52 * smoothstep(0.06, 0.95, prog);
+    const rOuter = 0.92 + 1.18 * expand;
+
+    const silkCount = isAtk ? 3 : 4;
+    for (let s = 0; s < silkCount; s++) {
+      const a0 = (s / silkCount) * Math.PI * 2 + (isAtk ? -0.3 : 0.2) + prog * (isAtk ? 2.2 : -1.4);
+      const span = isAtk ? 1.52 : 1.38;
+      const elevOff = (s - 1) * (isAtk ? 0.14 : 0.09);
+      const eA = [], eB = [];
+      for (let k = 0; k <= 24; k++) {
+        const u = k / 24;
+        const a = a0 + u * span;
+        const taper = Math.sin(u * Math.PI);
+        const rMid = lerp(rInner, rOuter, 0.52 + 0.12 * Math.sin(s * 2.1));
+        const rRip = Math.sin(a * 4 - prog * 8) * 0.07;
+        const bw = (rOuter - rInner) * 0.28 * taper;
+        const hLift = (0.12 + 0.18 * u) * taper;
+
+        let pA = [Math.cos(a) * (rMid + rRip + bw), elevOff + hLift, Math.sin(a) * (rMid + rRip + bw)];
+        let pB = [Math.cos(a) * Math.max(rInner, rMid + rRip - bw), elevOff - hLift * 0.6, Math.sin(a) * Math.max(rInner, rMid + rRip - bw)];
+        pA = rotZ(rotX(pA, shellTiltX), shellTiltZ);
+        pB = rotZ(rotX(pB, shellTiltX), shellTiltZ);
+        eA.push([pA[0], Math.max(0.03, pA[1] + yOrigin), pA[2]]);
+        eB.push([pB[0], Math.max(0.03, pB[1] + yOrigin), pB[2]]);
+      }
+      if (desert) {
+        ctx.save();
+        ctx.globalCompositeOperation = 'source-over';
+        draw3DRibbon(ctx, cam, eA, eB, `rgba(14, 108, 122, ${(0.22 * env).toFixed(3)})`);
+        ctx.restore();
+      }
+      draw3DRibbon(ctx, cam, eA, eB,
+        `rgba(84, 245, 238, ${(0.34 * env).toFixed(3)})`,
+        `rgba(225, 255, 253, ${(0.76 * env).toFixed(3)})`, 1.3 * scaleK);
+    }
+
+    // 7c. 3D Staggered Volumetric Topographic Contour Bowl — HALF DENSITY (7–8 lines) + strong irregular pinch-and-fan S-waves + beaded cyan ticks!
+    const ringN = isAtk ? 7 : 8;
+    for (let i = 0; i < ringN; i++) {
+      const f = i / (ringN - 1);
+      // Slight 3D bowl curvature: inner lower, outer sweeping upward in 3D space!
+      const yBowl = (f * f - 0.35) * (isAtk ? 0.44 : 0.32);
+      const rf = smoothstep(0.0, 0.14, f) * (1 - smoothstep(0.74, 1.0, f));
+      const front = Math.exp(-Math.pow((f - 0.48) * 3.2, 2));
+      const al = (0.30 + 0.55 * front) * (0.45 + 0.55 * rf) * env;
+      if (al < 0.02) continue;
+
+      const N = 104;
+      let run = [];
+      const seed7 = isAtk ? 1.2 : 2.6;
+      for (let k = 0; k <= N; k++) {
+        const a = (k / N) * Math.PI * 2 + prog * (isAtk ? 1.1 : -0.8);
+        const vis = evalIrregularContourGap(a, f, prog * 2.2, seed7);
+        if (vis) {
+          const r = evalIrregularContourRadius(a, f, rInner, rOuter, prog * 2.2, seed7);
+          const ripY = Math.cos(a * 3 - f * 4.5 + prog * 5) * (0.035 + 0.075 * f);
+          let p = [Math.cos(a) * r, yBowl + ripY, Math.sin(a) * r];
+          p = rotZ(rotX(p, shellTiltX), shellTiltZ);
+          run.push([p[0], Math.max(0.02, p[1] + yOrigin), p[2]]);
+        } else if (run.length > 1) {
+          const rgb = front > 0.42 ? '155, 255, 250' : '76, 238, 234';
+          draw3DBeadedContour(ctx, cam, run, rgb, al, (4.0 + 1.5 * front) * scaleK, (3.4 + 0.5 * f) * scaleK, (1.1 + 0.4 * front) * scaleK);
+          run = [];
+        } else {
+          run = [];
+        }
+      }
+      if (run.length > 1) {
+        const rgb = front > 0.42 ? '155, 255, 250' : '76, 238, 234';
+        draw3DBeadedContour(ctx, cam, run, rgb, al, (4.0 + 1.5 * front) * scaleK, (3.4 + 0.5 * f) * scaleK, (1.1 + 0.4 * front) * scaleK);
+      }
+    }
+
+    // 7d. Two crisp pure-white 3D orbital wind filaments sweeping the outer rim
+    const wEnv = smoothstep(0.05, 0.20, prog) * (1 - smoothstep(0.56, 0.94, prog));
+    if (wEnv > 0.01) {
+      for (let b = 0; b < 2; b++) {
+        const a0 = (b === 0 ? -0.6 : 2.5) + prog * (isAtk ? 3.2 : 2.1);
+        const rad = rOuter * (0.86 + 0.14 * b);
+        const pts = [];
+        for (let k = 0; k <= 24; k++) {
+          const u = k / 24;
+          const a = a0 + u * 1.65;
+          let p = [Math.cos(a) * rad, (b === 0 ? 0.14 : -0.10) + Math.sin(u * Math.PI) * 0.12, Math.sin(a) * rad];
+          p = rotZ(rotX(p, shellTiltX), shellTiltZ);
+          pts.push([p[0], Math.max(0.03, p[1] + yOrigin), p[2]]);
+        }
+        draw3DCurve(ctx, cam, pts, `rgba(242, 255, 254, ${(0.92 * wEnv).toFixed(3)})`, (b === 0 ? 2.5 : 1.5) * scaleK, 9);
+      }
+    }
+
+    // 7e. 12 true 3D radial velocity-stretched crisp white needle sparks
+    const nEnv = smoothstep(0.04, 0.16, prog) * (1 - smoothstep(0.54, 0.92, prog));
+    if (nEnv > 0.01) {
+      for (let i = 0; i < 12; i++) {
+        const a = (i / 12) * Math.PI * 2 + (isAtk ? 0.25 : 0.6);
+        const elev = ((i % 3) - 1) * 0.28;
+        const d0 = 0.58 + 1.25 * expand * (0.78 + 0.22 * (i % 3) / 2);
+        const len = (0.28 + (i % 3) * 0.10) * (1 - 0.45 * prog);
+        let p0 = [Math.cos(a) * d0, elev * d0 * 0.5, Math.sin(a) * d0];
+        let p1 = [Math.cos(a) * (d0 + len), elev * (d0 + len) * 0.5, Math.sin(a) * (d0 + len)];
+        p0 = rotZ(rotX(p0, shellTiltX), shellTiltZ);
+        p1 = rotZ(rotX(p1, shellTiltX), shellTiltZ);
+        draw3DCurve(ctx, cam,
+          [[p0[0], Math.max(0.03, p0[1] + yOrigin), p0[2]], [p1[0], Math.max(0.03, p1[1] + yOrigin), p1[2]]],
+          `rgba(245, 255, 255, ${(0.94 * nEnv).toFixed(3)})`, 1.65 * scaleK, 5);
+      }
+    }
+
+    // 7f. Instant 3D contact cross-star flash (0.00..0.34 prog)
+    const starEnv = smoothstep(0.0, 0.07, prog) * (1 - smoothstep(0.14, 0.36, prog));
+    draw3DStarFlash(ctx, cam, [0, yOrigin, 0.12], 0.92 + prog * 0.5, starEnv, isAtk ? -0.28 : 0.0);
+  }
+
+  /* -----------------------------------------------------------------------
+     #8 HOLD-Y ATTACK & FOLLOWUP CONTOUR SLASH (Solo in Non-Valor / Stacked in Valor!)
+     ----------------------------------------------------------------------- */
+  else if (fxId === 7) {
+    const isValorStacked = (sub === 'valor_diag' || sub === 'valor_vert');
+    if (isValorStacked) {
+      drawValorSlash3D(ctx, cam, 7, prog, sub, desert, scaleK);
+    }
+    drawYContourSlash3D(ctx, cam, 7, prog, sub, desert, scaleK, isValorStacked);
+  }
+
+  ctx.restore();
+}
+
+function renderViewport(ctx, w, h, fxId, prog, sub, yaw, pitch, dist, desert) {
+  const cam = makeCamera(yaw, pitch, dist, 0.96, w, h);
+  draw3DBackdrop(ctx, cam, desert);
+  // Bottom dynamic cyan light intensity on red skirt during #1 Burst / #7 Burst
+  let glow = 0;
+  if (fxId === 0) glow = smoothstep(0.0, 0.12, prog) * (1 - smoothstep(0.55, 1.0, prog)) * 0.85;
+  else if (fxId === 6) glow = smoothstep(0.0, 0.10, prog) * (1 - smoothstep(0.50, 0.95, prog)) * 0.55;
+  else if (fxId === 5) glow = 0.25;
+
+  const charCenter = project(cam, 0, 0.96, 0);
+  gCharZ = charCenter ? charCenter.z : dist;
+
+  // Pass 1: 3D VFX segments behind Gilberta (occluded naturally by her red coat!)
+  gDepthPass = -1;
+  drawEffect3D(ctx, cam, fxId, prog, sub, desert);
+
+  // Pass 2: 3D Articulated Gilberta + curved katana
+  drawGilberta3D(ctx, cam, fxId, prog, sub, glow);
+
+  // Pass 3: 3D VFX segments wrapping in front of Gilberta
+  gDepthPass = 1;
+  drawEffect3D(ctx, cam, fxId, prog, sub, desert);
+  gDepthPass = 0;
+}
+
+/* =========================================================================
+   UI WIRING
+   ========================================================================= */
+function buildUI() {
+  const tabEl = document.getElementById('fxTabs');
+  const matEl = document.getElementById('matrixBody');
+  tabEl.innerHTML = '';
+  matEl.innerHTML = '';
+
+  EFFECTS.forEach(fx => {
+    const b = document.createElement('button');
+    b.className = 'fx-btn' + (fx.id === activeFx ? ' active' : '');
+    b.innerHTML = `<span class="fx-num">${fx.num}</span>${fx.short}`;
+    b.onclick = () => selectFx(fx.id);
+    tabEl.appendChild(b);
+
+    const tr = document.createElement('tr');
+    if (fx.id === activeFx) tr.className = 'hl';
+    tr.innerHTML = `<td>${fx.num} ${fx.short}</td><td>${fx.rowMorph}</td><td>${fx.rowTime}</td><td>${fx.rowVanilla}</td>`;
+    tr.onclick = () => selectFx(fx.id);
+    matEl.appendChild(tr);
+  });
+
+  const fx = EFFECTS[activeFx];
+  const subBar = document.getElementById('subModeBar');
+  subBar.innerHTML = '';
+  fx.subModes.forEach(sm => {
+    const c = document.createElement('button');
+    c.className = 'chip' + (sm.id === subMode ? ' on' : '');
+    c.textContent = sm.label;
+    c.onclick = () => { subMode = sm.id; tClock = 0; buildUI(); renderMinis(); };
+    subBar.appendChild(c);
+  });
+
+  document.getElementById('hudName').textContent = fx.title;
+  document.getElementById('specVisual').textContent = fx.visual;
+  document.getElementById('specTech').textContent = fx.tech;
+  document.getElementById('specTags').innerHTML = fx.vTags.map(t => `<span class="tag">${t}</span>`).join('');
+  document.getElementById('techTags').innerHTML = fx.tTags.map(t => `<span class="tag">${t}</span>`).join('');
+
+  fx.frames.forEach((fr, idx) => {
+    document.getElementById(`mc${idx}a`).textContent = fr.a;
+    document.getElementById(`mc${idx}b`).textContent = fr.b;
+  });
+}
+
+function selectFx(id) {
+  activeFx = id;
+  subMode = EFFECTS[id].subModes[0].id;
+  tClock = 0;
+  buildUI();
+  renderMinis();
+}
+
+function renderMinis() {
+  const fx = EFFECTS[activeFx];
+  fx.frames.forEach((fr, i) => {
+    const useSub = fr.subOverride || subMode;
+    renderViewport(minis[i], 236, 124, fx.id, fr.t, useSub, fr.yaw, fr.pitch, fx.id === 7 ? 3.80 : 4.35, brightDesert);
+  });
+}
+
+// Camera presets
+document.querySelectorAll('#camBar .chip').forEach(btn => {
+  btn.onclick = () => {
+    camMode = btn.dataset.cam;
+    document.querySelectorAll('#camBar .chip').forEach(b => b.classList.toggle('on', b === btn));
+    if (camMode === 'hunt') { camYaw = 2.95; camPitch = 0.25; }
+    else if (camMode === 'top45') { camYaw = 2.20; camPitch = 0.68; }
+    else if (camMode === 'side') { camYaw = 1.45; camPitch = 0.14; }
+  };
+});
+
+document.getElementById('btnScene').onclick = function() {
+  brightDesert = !brightDesert;
+  this.textContent = brightDesert ? '亮白沙漠' : '暗场纯览';
+  this.classList.toggle('on', brightDesert);
+  renderMinis();
+};
+document.getElementById('btnSlow').onclick = function() {
+  slowMo = !slowMo;
+  this.classList.toggle('on', slowMo);
+};
+document.getElementById('btnPause').onclick = function() {
+  paused = !paused;
+  this.textContent = paused ? '继续' : '暂停';
+  this.classList.toggle('on', paused);
+};
+document.getElementById('btnReplay').onclick = () => { tClock = 0; paused = false; document.getElementById('btnPause').textContent = '暂停'; document.getElementById('btnPause').classList.remove('on'); };
+
+// Mouse / touch 360 orbit drag
+stage.addEventListener('pointerdown', e => {
+  dragging = true;
+  dragLastX = e.clientX;
+  dragLastY = e.clientY;
+  camMode = 'custom';
+  document.querySelectorAll('#camBar .chip').forEach(b => b.classList.remove('on'));
+  stage.setPointerCapture(e.pointerId);
+});
+stage.addEventListener('pointermove', e => {
+  if (!dragging) return;
+  const dx = e.clientX - dragLastX;
+  const dy = e.clientY - dragLastY;
+  dragLastX = e.clientX;
+  dragLastY = e.clientY;
+  camYaw -= dx * 0.011;
+  camPitch = clamp(camPitch + dy * 0.009, 0.06, 1.15);
+});
+stage.addEventListener('pointerup', () => { dragging = false; });
+stage.addEventListener('pointercancel', () => { dragging = false; });
+
+// Sync camera preset buttons on startup
+document.querySelectorAll('#camBar .chip').forEach(b => b.classList.toggle('on', b.dataset.cam === camMode));
+
+/* =========================================================================
+   MAIN LOOP
+   ========================================================================= */
+let lastTs = performance.now();
+// Deterministic nice hero frame on first paint for static preview capture
+tClock = 0.31;
+
+function tick(now) {
+  const dtRaw = Math.min(0.05, (now - lastTs) / 1000);
+  lastTs = now;
+  const dt = paused ? 0 : dtRaw * (slowMo ? 0.38 : 1.0);
+  const fx = EFFECTS[activeFx];
+
+  if (!paused) {
+    tClock += dt;
+    const cycle = fx.loop ? fx.dur : (fx.dur + 0.50);
+    if (tClock > cycle) tClock = 0;
+    if (camMode === 'orbit') {
+      camYaw += dtRaw * 0.42;
+      camPitch = 0.52 + Math.sin(now * 0.0007) * 0.10;
+    }
+  }
+
+  const prog = fx.loop ? ((tClock % fx.dur) / fx.dur) : clamp(tClock / fx.dur, 0, 1);
+  renderViewport(sctx, stage.width, stage.height, fx.id, prog, subMode, camYaw, camPitch, camDist, brightDesert);
+
+  const tDisp = Math.min(tClock, fx.dur).toFixed(2);
+  document.getElementById('hudMeta').textContent =
+    `${fx.loop ? '循环常驻' : `t = ${tDisp}s / ${fx.dur.toFixed(2)}s`}  ·  视角 Yaw ${(camYaw * 57.3 % 360).toFixed(0)}° / Pitch ${(camPitch * 57.3).toFixed(0)}°`;
+
+  requestAnimationFrame(tick);
+}
+
+buildUI();
+renderMinis();
+renderViewport(sctx, stage.width, stage.height, activeFx, 0.54, subMode, camYaw, camPitch, camDist, brightDesert);
+requestAnimationFrame(tick);
+</script>
+</body>
+</html>

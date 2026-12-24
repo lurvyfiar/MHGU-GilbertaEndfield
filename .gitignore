@@ -1,0 +1,37 @@
+# Build artifacts
+build/
+release/
+*.o
+*.obj
+*.elf
+*.nro
+*.dll
+*.exe
+*.lib
+*.pdb
+*.exp
+*.gpk
+*.arc
+*.wav
+*.wem
+*.nbnk
+*.npck
+*.zip
+*.7z
+*.rar
+*.blend
+*.blend1
+*.bak
+*.log
+*.ttf
+
+# Staging & local caches
+_release_assets/
+assets_raw/
+tools/mhw_unpacker/
+debug_frames/
+ref_frames/
+shader_cache/
+__pycache__/
+.vscode/
+.vs/

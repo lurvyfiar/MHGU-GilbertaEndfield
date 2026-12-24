@@ -1,0 +1,11 @@
+{
+  "hair_base_*": "hair",
+  "clothes_piaodai_*": "cloth",
+  "pd_base_*": "ribbon",
+  "iron_base_*": "ribbon",
+  "ear_base_*": "ribbon",
+  "tail_base_*": "tail",
+  "xiuzi_base_*": "sleeve",
+  "xiong_*": "breast",
+  "*_Bone_Chain_*": "ribbon"
+}

@@ -1,0 +1,531 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: var(--font-sans, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif);
+    color: var(--foreground, #e6edf3);
+    font-size: 13px;
+    line-height: 1.5;
+  }
+  .wrap {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .block {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .hdr {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .title {
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--foreground);
+  }
+  .sub {
+    font-size: 12px;
+    color: var(--muted-foreground);
+    margin-top: 2px;
+  }
+  .tabs {
+    display: flex;
+    gap: 6px;
+  }
+  .btn {
+    border: 1px solid var(--border);
+    background: var(--secondary);
+    color: var(--secondary-foreground, var(--foreground));
+    border-radius: 6px;
+    padding: 5px 11px;
+    font-size: 12px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+  .btn.active {
+    background: var(--primary);
+    border-color: var(--primary);
+    color: var(--primary-foreground);
+    font-weight: 600;
+  }
+  .grid3 {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .frame-card {
+    background: #0b1116;
+    border: 1px solid var(--border);
+    border-radius: var(--radius, 8px);
+    overflow: hidden;
+  }
+  .frame-card canvas {
+    display: block;
+    width: 100%;
+    height: 172px;
+  }
+  .frame-cap {
+    padding: 7px 9px;
+    font-size: 11px;
+    color: #b7c8d6;
+    background: #0d151c;
+    border-top: 1px solid rgba(92, 242, 232, 0.14);
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .frame-cap b { color: #7ef7ee; font-weight: 600; font-size: 11.5px; }
+  .live-box {
+    background: #0b1116;
+    border: 1px solid var(--border);
+    border-radius: var(--radius, 8px);
+    overflow: hidden;
+    position: relative;
+  }
+  #liveCanvas {
+    display: block;
+    width: 100%;
+    height: 280px;
+  }
+  .legend {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .pill {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius, 8px);
+    padding: 9px 12px;
+    font-size: 11.5px;
+    color: var(--muted-foreground);
+  }
+  .pill strong { color: var(--foreground); display: block; margin-bottom: 3px; font-size: 12px; }
+  .dot {
+    display: inline-block;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: #22c7be;
+    margin-right: 6px;
+    vertical-align: middle;
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="block">
+    <div class="hdr">
+      <div>
+        <div class="title">长按 Y 派生攻击 / Y 回爆发等高线 · 新版方案（星环切面 · 青脉等高冲击）</div>
+        <div class="sub">延续勇气爆发的薄荷冰青丝绸风带 + 波浪青脉等高 + 真实空白缺口，人物中心彻底镂空</div>
+      </div>
+      <div class="tabs">
+        <button class="btn active" id="btnAttack">Y 派生攻击 (0.55s)</button>
+        <button class="btn" id="btnEvade">Y 回回避 (0.62s)</button>
+        <button class="btn" id="btnReplay">重播</button>
+      </div>
+    </div>
+
+    <div class="grid3">
+      <div class="frame-card">
+        <canvas id="c0" width="240" height="172"></canvas>
+        <div class="frame-cap"><b>0.06s 瞬发星闪</b><span>腰胸十字星芒 + 青碧内环初起</span></div>
+      </div>
+      <div class="frame-card">
+        <canvas id="c1" width="240" height="172"></canvas>
+        <div class="frame-cap"><b>0.20s 丝带与青脉张开</b><span>半透青丝绸风带交织波浪等高线 + 真实空白缺口</span></div>
+      </div>
+      <div class="frame-card">
+        <canvas id="c2" width="240" height="172"></canvas>
+        <div class="frame-cap"><b>0.42s 内空外散</b><span>中心完全通透，外沿细等高余韵与光针消散</span></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="block">
+    <div class="hdr">
+      <div>
+        <div class="title">实时动态示意图（MHGU 沙漠亮地 + 洁尔佩塔红裙对比）</div>
+        <div class="sub">点上方按钮切换对比「Y 派生攻击（斜向破空锐切）」与「Y 回回避（周身反重力青碧涟漪）」</div>
+      </div>
+    </div>
+    <div class="live-box">
+      <canvas id="liveCanvas" width="680" height="280"></canvas>
+    </div>
+    <div class="legend">
+      <div class="pill">
+        <strong><span class="dot"></span>1. 青色丝绸风带 × 非对称波浪等高（替代白圆圈）</strong>
+        外环由半透薄荷冰青风带 + 26 条波浪等高脉冲线交织组成，带真实空白缺口与内密外疏衰减，直接对齐洁尔佩塔参考图语汇。
+      </div>
+      <div class="pill">
+        <strong><span class="dot"></span>2. 瞬发四角星闪 + 2 条纯白切线风丝 + 8 根光针</strong>
+        起手 0.00–0.16s 腰胸纯白薄荷十字星闪，外圈掠过 2 条极锐利纯白气流弧与短白光针，突出 Y 派生拔刀破空感。
+      </div>
+      <div class="pill">
+        <strong><span class="dot"></span>3. 中心严格镂空 + 底部软地面淡出</strong>
+        内圈随进度快速空化（r_inner 扩至 0.56），绝不糊住洁尔佩塔红裙本体；低于脚底自动柔和淡出，无地面硬截断。
+      </div>
+      <div class="pill">
+        <strong><span class="dot"></span>4. 极低开销（单张 2D Billboard + 8 针）</strong>
+        总计仅 ~36 顶点、1 次 Additive DrawCall，零额外帧率负担。
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+let mode = 'attack'; // 'attack' | 'evade'
+let tPlay = 0;
+
+function smoothstep(e0, e1, x) {
+  const t = Math.max(0, Math.min(1, (x - e0) / (e1 - e0)));
+  return t * t * (3 - 2 * t);
+}
+
+function drawBackdrop(ctx, w, h, cx, cy) {
+  // Subtle desert-sky gradient matching MHGU bright daylight ground
+  const bg = ctx.createLinearGradient(0, 0, 0, h);
+  bg.addColorStop(0.0, '#182430');
+  bg.addColorStop(0.42, '#273036');
+  bg.addColorStop(0.55, '#463d2d');
+  bg.addColorStop(1.0, '#322b20');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, w, h);
+
+  // Subtle ground perspective lines
+  ctx.strokeStyle = 'rgba(210, 190, 145, 0.12)';
+  ctx.lineWidth = 1;
+  const floorY = cy + h * 0.27;
+  for (let i = -3; i <= 3; i++) {
+    ctx.beginPath();
+    ctx.moveTo(cx + i * w * 0.10, cy - h * 0.05);
+    ctx.lineTo(cx + i * w * 0.28, h);
+    ctx.stroke();
+  }
+  ctx.beginPath();
+  ctx.moveTo(0, floorY);
+  ctx.lineTo(w, floorY);
+  ctx.stroke();
+
+  // Stylized Gilberta silhouette (red coat + twin-tails + katana pose) for scale reference
+  const s = h / 290;
+  ctx.save();
+  ctx.translate(cx, floorY);
+  // Shadow
+  ctx.fillStyle = 'rgba(0,0,0,0.42)';
+  ctx.beginPath();
+  ctx.ellipse(-6 * s, 2 * s, 32 * s, 8 * s, 0, 0, Math.PI * 2);
+  ctx.fill();
+  // Legs
+  ctx.strokeStyle = '#23262d';
+  ctx.lineWidth = 6 * s;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(-6 * s, -44 * s); ctx.lineTo(-10 * s, -2 * s);
+  ctx.moveTo(6 * s, -44 * s);  ctx.lineTo(12 * s, -2 * s);
+  ctx.stroke();
+  // Red coat skirt
+  ctx.fillStyle = '#c42e30';
+  ctx.beginPath();
+  ctx.moveTo(-11 * s, -86 * s);
+  ctx.lineTo(11 * s, -86 * s);
+  ctx.lineTo(26 * s, -22 * s);
+  ctx.lineTo(4 * s, -34 * s);
+  ctx.lineTo(-22 * s, -20 * s);
+  ctx.closePath();
+  ctx.fill();
+  // Dark lapel + gold hem hint
+  ctx.strokeStyle = 'rgba(255, 224, 128, 0.55)';
+  ctx.lineWidth = 1.4 * s;
+  ctx.beginPath();
+  ctx.moveTo(-20 * s, -24 * s);
+  ctx.lineTo(4 * s, -35 * s);
+  ctx.lineTo(23 * s, -25 * s);
+  ctx.stroke();
+  // Head & twin-tails
+  ctx.fillStyle = '#6f5140';
+  ctx.beginPath();
+  ctx.arc(0, -104 * s, 11 * s, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = '#6f5140';
+  ctx.lineWidth = 5 * s;
+  ctx.beginPath();
+  ctx.moveTo(-9 * s, -106 * s); ctx.quadraticCurveTo(-28 * s, -94 * s, -22 * s, -68 * s);
+  ctx.moveTo(9 * s, -106 * s);  ctx.quadraticCurveTo(28 * s, -94 * s, 24 * s, -70 * s);
+  ctx.stroke();
+  // Longsword silhouette
+  ctx.strokeStyle = '#5bb7dc';
+  ctx.lineWidth = 3 * s;
+  ctx.beginPath();
+  ctx.moveTo(-12 * s, -74 * s);
+  ctx.lineTo(54 * s, -92 * s);
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawAstralContour(ctx, w, h, prog, fxMode) {
+  const cx = w * 0.5;
+  const cy = h * 0.50;
+  const floorY = cy + h * 0.27;
+  const maxR = Math.min(w, h) * 0.44;
+  const isAtk = fxMode === 'attack';
+
+  drawBackdrop(ctx, w, h, cx, cy);
+
+  ctx.save();
+  // Clip softly above floor for ground fade feel
+  ctx.globalCompositeOperation = 'lighter';
+
+  const env = smoothstep(0.0, 0.08, prog) * (1 - smoothstep(0.62, 1.0, prog));
+  if (env <= 0.005) { ctx.restore(); return; }
+
+  // 1. Soft mint-cyan ambient aura behind contour
+  const auraR = maxR * (0.45 + 0.55 * smoothstep(0, 0.7, prog));
+  const aura = ctx.createRadialGradient(cx, cy, auraR * 0.12, cx, cy, auraR);
+  aura.addColorStop(0, `rgba(92, 242, 232, ${(0.22 * (1 - prog) * env).toFixed(3)})`);
+  aura.addColorStop(0.55, `rgba(44, 214, 214, ${(0.14 * env).toFixed(3)})`);
+  aura.addColorStop(1, 'rgba(44, 214, 214, 0)');
+  ctx.fillStyle = aura;
+  ctx.beginPath();
+  ctx.arc(cx, cy, auraR, 0, Math.PI * 2);
+  ctx.fill();
+
+  // 2. Translucent mint-cyan silk-wind swirl bands + asymmetric rippling contour bands
+  const tilt = isAtk ? -0.22 : 0.05;
+  const squashY = isAtk ? 0.78 : 0.88;
+  const innerR = maxR * (0.20 + 0.44 * smoothstep(0.06, 0.94, prog));
+  const outerR = maxR * (0.48 + 0.56 * smoothstep(0.0, 0.82, prog));
+  const scaleW = w / 680 < 0.6 ? 0.72 : 1.0;
+
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate(tilt);
+
+  // 2a. Soft luminous mint-cyan silk-wind swirl veils (Gilberta signature look, with real asymmetric breaks)
+  const silkCount = isAtk ? 3 : 4;
+  for (let b = 0; b < silkCount; b++) {
+    const a0 = (b / silkCount) * Math.PI * 2 + (isAtk ? -0.45 : 0.1) + prog * (isAtk ? 1.55 : -1.0);
+    const span = (isAtk ? 1.45 : 1.32) * (0.82 + 0.18 * Math.sin(b * 2.1));
+    const rMid = innerR + (outerR - innerR) * (0.46 + 0.14 * Math.sin(b * 1.7));
+    const bandW = (outerR - innerR) * (isAtk ? 0.34 : 0.28);
+    const steps = 28;
+    ctx.beginPath();
+    for (let k = 0; k <= steps; k++) {
+      const u = k / steps;
+      const a = a0 + u * span;
+      const taper = Math.sin(u * Math.PI);
+      const rOff = Math.sin(a * 3 - prog * 7) * 5.0 * scaleW;
+      const rr = rMid + rOff + bandW * 0.5 * taper;
+      const x = Math.cos(a) * rr;
+      const y = Math.sin(a) * rr * squashY;
+      if (k === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    }
+    for (let k = steps; k >= 0; k--) {
+      const u = k / steps;
+      const a = a0 + u * span;
+      const taper = Math.sin(u * Math.PI);
+      const rOff = Math.sin(a * 3 - prog * 7) * 5.0 * scaleW;
+      const rr = Math.max(innerR, rMid + rOff - bandW * 0.5 * taper);
+      const x = Math.cos(a) * rr;
+      const y = Math.sin(a) * rr * squashY;
+      ctx.lineTo(x, y);
+    }
+    ctx.closePath();
+    const sg = ctx.createRadialGradient(0, 0, innerR * 0.85, 0, 0, outerR * 1.05);
+    sg.addColorStop(0, `rgba(60, 236, 228, ${(0.04 * env).toFixed(3)})`);
+    sg.addColorStop(0.55, `rgba(92, 246, 238, ${(0.22 * env).toFixed(3)})`);
+    sg.addColorStop(0.82, `rgba(175, 255, 250, ${(0.16 * env).toFixed(3)})`);
+    sg.addColorStop(1, 'rgba(44, 214, 214, 0)');
+    ctx.fillStyle = sg;
+    ctx.fill();
+  }
+
+  // 2b. Interlaced organic topographic contour lines (inner-dense -> outer-sparse, real gaps)
+  const ringCount = isAtk ? 22 : 26;
+  for (let i = 0; i < ringCount; i++) {
+    const f = i / (ringCount - 1);
+    const r = innerR + f * (outerR - innerR);
+    if (r < innerR + 1.5) continue;
+
+    // Inner-dense -> outer-sparse + crisp front ridge
+    const radialFade = smoothstep(0.0, 0.14, f) * (1 - smoothstep(0.68, 1.0, f));
+    const frontBoost = Math.exp(-Math.pow((f - 0.58) * 4.2, 2));
+    const lineAlpha = (0.20 + 0.48 * frontBoost) * radialFade * env;
+    if (lineAlpha < 0.018) continue;
+
+    const segs = isAtk ? 3 : 4;
+    for (let s = 0; s < segs; s++) {
+      const baseA = (s / segs) * Math.PI * 2 + (isAtk ? -0.25 : 0.12) + f * 0.48 + prog * (isAtk ? 1.45 : -0.95);
+      const span = (isAtk ? 1.28 : 1.24) * (1 - 0.30 * f) * (0.78 + 0.22 * Math.sin(i * 1.7 + s * 2.3));
+      const steps = 26;
+
+      ctx.beginPath();
+      for (let k = 0; k <= steps; k++) {
+        const u = k / steps;
+        const a = baseA + u * span;
+        // Organic topographic wave ripple (higher amplitude outward like Gilberta reference)
+        const ripple = Math.sin(a * 4 + f * 6.5 - prog * 9) * (3.8 + 7.5 * f) * scaleW
+                     + Math.cos(a * 7 - f * 4.5 + prog * 6) * (2.0 + 3.4 * f) * scaleW;
+        const rr = r + ripple;
+        const x = Math.cos(a) * rr;
+        const y = Math.sin(a) * rr * squashY;
+        if (k === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+
+      const mixW = Math.min(1, frontBoost * 0.78 + (1 - f) * 0.26);
+      const R = Math.round(48 + mixW * 182);
+      const G = Math.round(234 + mixW * 21);
+      const B = Math.round(228 + mixW * 27);
+      ctx.strokeStyle = `rgba(${R},${G},${B},${lineAlpha.toFixed(3)})`;
+      ctx.lineWidth = (0.95 + frontBoost * 1.15) * scaleW;
+      ctx.stroke();
+    }
+  }
+
+  // 3. Two crisp pure-white tangential wind ribbons sweeping outer rim
+  const ribbonEnv = smoothstep(0.06, 0.22, prog) * (1 - smoothstep(0.55, 0.92, prog));
+  if (ribbonEnv > 0.01) {
+    for (let b = 0; b < 2; b++) {
+      const rArc = outerR * (0.82 + 0.14 * b);
+      const a0 = (b === 0 ? -0.8 : 2.3) + prog * (isAtk ? 2.6 : 1.7);
+      const aSpan = isAtk ? 1.55 : 1.85;
+      const steps = 28;
+      ctx.beginPath();
+      for (let k = 0; k <= steps; k++) {
+        const u = k / steps;
+        const a = a0 + u * aSpan;
+        const flare = Math.sin(u * Math.PI) * 5;
+        const x = Math.cos(a) * (rArc + flare);
+        const y = Math.sin(a) * (rArc + flare) * squashY;
+        if (k === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      }
+      ctx.strokeStyle = `rgba(235, 255, 253, ${(0.88 * ribbonEnv).toFixed(3)})`;
+      ctx.lineWidth = (b === 0 ? 2.8 : 1.6) * (w / 680 < 0.6 ? 0.72 : 1.0);
+      ctx.shadowColor = '#5cf2e8';
+      ctx.shadowBlur = 10;
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+    }
+  }
+
+  // 4. 8 velocity-stretched crisp white needle sparks
+  const spEnv = smoothstep(0.05, 0.18, prog) * (1 - smoothstep(0.52, 0.90, prog));
+  if (spEnv > 0.01) {
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2 + (isAtk ? 0.25 : 0.6) + ((i * 37) % 11) * 0.04;
+      const dist = maxR * (0.32 + 0.72 * smoothstep(0.04, 0.85, prog) * (0.75 + 0.25 * (i % 3) / 2));
+      const len = (14 + (i % 3) * 8) * (1 - 0.45 * prog) * (w / 680 < 0.6 ? 0.55 : 1.0);
+      const x0 = Math.cos(a) * dist;
+      const y0 = Math.sin(a) * dist * squashY;
+      const x1 = Math.cos(a) * (dist + len);
+      const y1 = Math.sin(a) * (dist + len) * squashY;
+      ctx.strokeStyle = `rgba(240, 255, 254, ${(0.92 * spEnv).toFixed(3)})`;
+      ctx.lineWidth = 1.6 * (w / 680 < 0.6 ? 0.75 : 1.0);
+      ctx.beginPath();
+      ctx.moveTo(x0, y0);
+      ctx.lineTo(x1, y1);
+      ctx.stroke();
+    }
+  }
+
+  // 5. Instant contact cross-star flash at waist/chest (0.00..0.32 prog)
+  const starEnv = smoothstep(0.0, 0.07, prog) * (1 - smoothstep(0.14, 0.36, prog));
+  if (starEnv > 0.01) {
+    const sr = maxR * (0.48 + 0.45 * prog);
+    const drawRay = (rx, ry, ang) => {
+      ctx.save();
+      ctx.rotate(ang);
+      const g = ctx.createLinearGradient(-rx, 0, rx, 0);
+      g.addColorStop(0, 'rgba(92,242,232,0)');
+      g.addColorStop(0.42, `rgba(140,255,248,${(0.75 * starEnv).toFixed(3)})`);
+      g.addColorStop(0.5, `rgba(255,255,255,${(1.0 * starEnv).toFixed(3)})`);
+      g.addColorStop(0.58, `rgba(140,255,248,${(0.75 * starEnv).toFixed(3)})`);
+      g.addColorStop(1, 'rgba(92,242,232,0)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    };
+    drawRay(sr * 1.15, sr * 0.055, isAtk ? -0.18 : 0.0);
+    drawRay(sr * 0.75, sr * 0.045, isAtk ? 1.38 : Math.PI / 2);
+  }
+
+  ctx.restore();
+
+  // Soft floor mask fade so bottom never hard-clips ground
+  ctx.globalCompositeOperation = 'source-over';
+  const floorMask = ctx.createLinearGradient(0, floorY - 6, 0, floorY + 22);
+  floorMask.addColorStop(0, 'rgba(50, 43, 32, 0)');
+  floorMask.addColorStop(1, 'rgba(50, 43, 32, 0.78)');
+  ctx.fillStyle = floorMask;
+  ctx.fillRect(0, floorY - 6, w, h - floorY + 6);
+
+  ctx.restore();
+}
+
+function renderStaticFrames() {
+  const c0 = document.getElementById('c0');
+  const c1 = document.getElementById('c1');
+  const c2 = document.getElementById('c2');
+  drawAstralContour(c0.getContext('2d'), c0.width, c0.height, 0.11, mode);
+  drawAstralContour(c1.getContext('2d'), c1.width, c1.height, 0.36, mode);
+  drawAstralContour(c2.getContext('2d'), c2.width, c2.height, 0.74, mode);
+}
+
+const live = document.getElementById('liveCanvas');
+const lctx = live.getContext('2d');
+let lastTs = performance.now();
+
+function tick(now) {
+  const dt = Math.min(0.05, (now - lastTs) / 1000);
+  lastTs = now;
+  const dur = mode === 'attack' ? 0.55 : 0.62;
+  tPlay += dt;
+  const cycle = dur + 0.55;
+  if (tPlay > cycle) tPlay = 0;
+  const prog = tPlay <= dur ? (tPlay / dur) : 1.0;
+  drawAstralContour(lctx, live.width, live.height, prog, mode);
+
+  // Subtle timestamp badge
+  lctx.fillStyle = 'rgba(10, 16, 22, 0.65)';
+  lctx.fillRect(10, 10, 178, 22);
+  lctx.fillStyle = '#a8fff8';
+  lctx.font = '11px monospace';
+  const label = mode === 'attack' ? 'Y 派生攻击' : 'Y 回回避';
+  lctx.fillText(`${label}  t = ${Math.min(tPlay, dur).toFixed(2)}s / ${dur.toFixed(2)}s`, 18, 25);
+
+  requestAnimationFrame(tick);
+}
+
+document.getElementById('btnAttack').onclick = () => {
+  mode = 'attack'; tPlay = 0;
+  document.getElementById('btnAttack').classList.add('active');
+  document.getElementById('btnEvade').classList.remove('active');
+  renderStaticFrames();
+};
+document.getElementById('btnEvade').onclick = () => {
+  mode = 'evade'; tPlay = 0;
+  document.getElementById('btnEvade').classList.add('active');
+  document.getElementById('btnAttack').classList.remove('active');
+  renderStaticFrames();
+};
+document.getElementById('btnReplay').onclick = () => { tPlay = 0; };
+
+renderStaticFrames();
+requestAnimationFrame(tick);
+</script>
+</body>
+</html>

@@ -1,0 +1,5 @@
+﻿D:\Games\V0.20.0\mods\Gilberta_Native_CTC\romfs\nativeNX\arc\player\com\f\198\helm.arc 2545408 0f621668d75627111dfb20f33b2bd60dee18e716f687520990f1e2b7ca33c9cf
+D:\Games\V0.20.0\mods\Gilberta_Native_CTC\romfs\nativeNX\arc\player\com\f\390\body.arc 62888 6a04d5cb087e61aa33d08a21d052b6335f6c2c86362cd61a68b19bc19d469395
+D:\Games\V0.20.0\mods\Gilberta_Native_CTC\romfs\nativeNX\arc\player\com\f\390\arm.arc 62888 db5b243a68a8a7ebbfebef8fcae27365a8e44b08234af521af5cbdad805b57a6
+D:\Games\V0.20.0\mods\Gilberta_Native_CTC\romfs\nativeNX\arc\player\com\f\390\wst.arc 62888 a5defcf773914b9394bbe1886ad161cd8d85a73ad1a4fbef11d346315bc75355
+D:\Games\V0.20.0\mods\Gilberta_Native_CTC\romfs\nativeNX\arc\player\com\f\223\leg.arc 62888 a0ab7226d432eb40f4f432d3c59abb44e8e337c807f12b412f090eaa02412c4a

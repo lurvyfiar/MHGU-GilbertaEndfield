@@ -1,0 +1,1151 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 0;
+    font-family: var(--font-sans, system-ui, -apple-system, sans-serif);
+    color: var(--foreground);
+  }
+  .panel {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius, 10px);
+    padding: 10px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .viewport-wrap {
+    position: relative;
+    width: 100%;
+    border-radius: 8px;
+    overflow: hidden;
+    border: 1px solid var(--border);
+  }
+  canvas {
+    width: 100%;
+    height: 410px;
+    display: block;
+    cursor: grab;
+  }
+  canvas:active { cursor: grabbing; }
+  .hud {
+    position: absolute;
+    left: 10px;
+    top: 10px;
+    padding: 4px 8px;
+    border-radius: 6px;
+    background: rgba(8, 13, 18, 0.72);
+    color: #d8fff9;
+    font-family: var(--font-mono, monospace);
+    font-size: 11px;
+    pointer-events: none;
+  }
+  .hud-hint {
+    position: absolute;
+    right: 10px;
+    top: 10px;
+    padding: 4px 8px;
+    border-radius: 6px;
+    background: rgba(8, 13, 18, 0.62);
+    color: #a8c7c4;
+    font-size: 11px;
+    pointer-events: none;
+  }
+  .row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+  }
+  .btn {
+    background: var(--secondary);
+    color: var(--secondary-foreground, var(--foreground));
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 4px 8px;
+    font-size: 11.5px;
+    cursor: pointer;
+    font-family: inherit;
+    white-space: nowrap;
+  }
+  .btn.active {
+    background: var(--primary);
+    color: var(--primary-foreground, #0b1218);
+    border-color: var(--primary);
+    font-weight: 600;
+  }
+  .timeline {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+  }
+  .timeline input[type="range"] {
+    flex: 1;
+    accent-color: #4ce0d8;
+  }
+  .mono {
+    font-family: var(--font-mono, monospace);
+    font-size: 11.5px;
+    min-width: 96px;
+  }
+  .layers {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 6px;
+  }
+  .layer-chip {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    padding: 4px 7px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--secondary);
+    font-size: 11px;
+    cursor: pointer;
+    user-select: none;
+  }
+  .layer-chip input { margin: 0; accent-color: #4ce0d8; }
+  .badge {
+    font-size: 9.5px;
+    padding: 1px 4px;
+    border-radius: 4px;
+    margin-left: auto;
+    font-family: var(--font-mono, monospace);
+  }
+  .b-add { background: rgba(76,224,216,0.22); color: #7fffd4; }
+  .b-alp { background: rgba(143,166,163,0.28); color: #c7d9d7; }
+  .b-lit { background: rgba(107,255,184,0.22); color: #98fff8; }
+  .spacer { flex: 1; }
+  @media (max-width: 560px) {
+    .layers { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+</style>
+</head>
+<body>
+<div class="panel">
+  <div class="viewport-wrap">
+    <canvas id="gl" width="700" height="410"></canvas>
+    <div class="hud" id="hud">t = 0.22s / 1.35s · 阶段 3 旋涡环与锐刺主爆发</div>
+    <div class="hud-hint">左键拖动旋转视角 · 滚轮缩放 · Half-Res Bloom</div>
+  </div>
+
+  <div class="timeline">
+    <span class="mono" id="timeLabel">0.22s / 1.35s</span>
+    <input type="range" id="scrub" min="0" max="2.0" step="0.005" value="0.34" />
+    <button class="btn" data-jump="0.03">点闪</button>
+    <button class="btn" data-jump="0.12">星芒</button>
+    <button class="btn" data-jump="0.34">主爆发</button>
+    <button class="btn" data-jump="1.05">溶解尘雾</button>
+    <button class="btn" data-jump="1.62">余晖消散</button>
+  </div>
+
+  <div class="row">
+    <button class="btn active" id="btnPlay">暂停</button>
+    <button class="btn" id="btnOnce">单次触发</button>
+    <button class="btn active" id="btnLoop">循环</button>
+    <button class="btn dur active" data-mode="valor">勇气分段 1.35s</button>
+    <button class="btn dur" data-mode="full">原版下落 2.00s</button>
+    <button class="btn spd" data-spd="0.25">0.25x</button>
+    <button class="btn spd" data-spd="0.5">0.5x</button>
+    <button class="btn spd active" data-spd="1">1.0x</button>
+    <span class="spacer"></span>
+    <button class="btn" id="bgDark">暗场</button>
+    <button class="btn active" id="bgStudio">华法琳灰</button>
+  </div>
+
+  <div class="layers">
+    <label class="layer-chip"><input type="checkbox" id="L1" checked />L1 齿状星芒<span class="badge b-add">Add</span></label>
+    <label class="layer-chip"><input type="checkbox" id="L2" checked />L2 地面波纹线<span class="badge b-add">Add</span></label>
+    <label class="layer-chip"><input type="checkbox" id="L3" checked />L3 3D旋涡环<span class="badge b-add">Add</span></label>
+    <label class="layer-chip"><input type="checkbox" id="L4" checked />L4 纯白尖刺<span class="badge b-add">Add</span></label>
+    <label class="layer-chip"><input type="checkbox" id="L5" checked />L5 扩散气浪<span class="badge b-alp">Alp</span></label>
+    <label class="layer-chip"><input type="checkbox" id="L6" checked />L6 青灰烟尘<span class="badge b-alp">Alp</span></label>
+    <label class="layer-chip"><input type="checkbox" id="L7" checked />L7 余晖微粒<span class="badge b-add">Add</span></label>
+    <label class="layer-chip"><input type="checkbox" id="L8" checked />L8 动态底光<span class="badge b-lit">Lit</span></label>
+  </div>
+</div>
+
+<script>
+const canvas = document.getElementById('gl');
+const gl = canvas.getContext('webgl2', { antialias: true, alpha: false, premultipliedAlpha: false });
+if (!gl) {
+  document.getElementById('hud').textContent = 'WebGL2 unavailable';
+}
+
+/* ---------- Minimal Mat4 / Vec3 math ---------- */
+function mat4Persp(fovRad, aspect, near, far) {
+  const f = 1.0 / Math.tan(fovRad * 0.5), nf = 1 / (near - far);
+  return new Float32Array([
+    f/aspect, 0, 0, 0,
+    0, f, 0, 0,
+    0, 0, (far+near)*nf, -1,
+    0, 0, 2*far*near*nf, 0
+  ]);
+}
+function mat4LookAt(eye, ctr, up) {
+  let zx = eye[0]-ctr[0], zy = eye[1]-ctr[1], zz = eye[2]-ctr[2];
+  let zl = Math.hypot(zx, zy, zz) || 1; zx/=zl; zy/=zl; zz/=zl;
+  let xx = up[1]*zz - up[2]*zy, xy = up[2]*zx - up[0]*zz, xz = up[0]*zy - up[1]*zx;
+  let xl = Math.hypot(xx, xy, xz) || 1; xx/=xl; xy/=xl; xz/=xl;
+  let yx = zy*xz - zz*xy, yy = zz*xx - zx*xz, yz = zx*xy - zy*xx;
+  return new Float32Array([
+    xx, yx, zx, 0,
+    xy, yy, zy, 0,
+    xz, yz, zz, 0,
+    -(xx*eye[0]+xy*eye[1]+xz*eye[2]),
+    -(yx*eye[0]+yy*eye[1]+yz*eye[2]),
+    -(zx*eye[0]+zy*eye[1]+zz*eye[2]),
+    1
+  ]);
+}
+function mat4Mul(a, b) {
+  const o = new Float32Array(16);
+  for (let c = 0; c < 4; c++)
+    for (let r = 0; r < 4; r++)
+      o[c*4+r] = a[0*4+r]*b[c*4+0] + a[1*4+r]*b[c*4+1] + a[2*4+r]*b[c*4+2] + a[3*4+r]*b[c*4+3];
+  return o;
+}
+
+function compileProg(vsSrc, fsSrc) {
+  const mk = (type, src) => {
+    const s = gl.createShader(type);
+    gl.shaderSource(s, src);
+    gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
+      console.error(gl.getShaderInfoLog(s));
+      throw new Error(gl.getShaderInfoLog(s));
+    }
+    return s;
+  };
+  const p = gl.createProgram();
+  gl.attachShader(p, mk(gl.VERTEX_SHADER, vsSrc));
+  gl.attachShader(p, mk(gl.FRAGMENT_SHADER, fsSrc));
+  gl.linkProgram(p);
+  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
+    console.error(gl.getProgramInfoLog(p));
+    throw new Error(gl.getProgramInfoLog(p));
+  }
+  return p;
+}
+
+/* ---------- 1. Opaque Lit Shader (Ground + Stylized 3D Gilberta + Layer 8 Point Light) ---------- */
+const opaqueVS = `#version 300 es
+layout(location=0) in vec3 a_pos;
+layout(location=1) in vec3 a_nrm;
+layout(location=2) in vec3 a_col;
+uniform mat4 u_vp;
+out vec3 v_pos;
+out vec3 v_nrm;
+out vec3 v_col;
+void main() {
+  v_pos = a_pos;
+  v_nrm = a_nrm;
+  v_col = a_col;
+  gl_Position = u_vp * vec4(a_pos, 1.0);
+}`;
+
+const opaqueFS = `#version 300 es
+precision highp float;
+in vec3 v_pos;
+in vec3 v_nrm;
+in vec3 v_col;
+uniform vec3 u_pt_col;
+uniform float u_pt_int;
+uniform float u_studio;
+out vec4 frag;
+void main() {
+  vec3 N = normalize(v_nrm);
+  vec3 sun = normalize(vec3(0.45, 0.85, 0.35));
+  float ndl = max(dot(N, sun), 0.0);
+  vec3 base = v_col;
+  if (v_pos.y < 0.005) {
+    float r = length(v_pos.xz);
+    float grid = smoothstep(0.96, 1.0, abs(sin(r * 2.2)));
+    base = mix(vec3(0.08, 0.10, 0.13), vec3(0.54, 0.56, 0.58), u_studio);
+    base += mix(vec3(0.025, 0.05, 0.06), vec3(0.08), u_studio) * grid * smoothstep(9.0, 1.0, r);
+  }
+  vec3 col = base * (mix(0.40, 0.66, u_studio) + ndl * 0.42);
+  // Layer 8: Dynamic Impact Point Light at (0, 0.35, 0) illuminating ground & skirt hem
+  vec3 lp = vec3(0.0, 0.35, 0.0) - v_pos;
+  float d2 = dot(lp, lp) + 0.18;
+  vec3 L = normalize(lp);
+  float att = u_pt_int / (1.0 + d2 * 0.65);
+  float pl_ndl = max(dot(N, L), 0.18);
+  col += base * u_pt_col * att * pl_ndl * 1.35 + u_pt_col * att * 0.14 * smoothstep(2.6, 0.0, length(v_pos.xz));
+  frag = vec4(col, 1.0);
+}`;
+
+/* ---------- 2. Unified Seamless Procedural VFX Shader (Layers 1..7, ZERO Polar/UV Seams) ---------- */
+const vfxVS = `#version 300 es
+layout(location=0) in vec3 a_pos;
+layout(location=1) in vec2 a_uv;
+layout(location=2) in vec4 a_prm; // x=layer_id, y=local_t(0..1), z=alpha, w=seed
+uniform mat4 u_vp;
+out vec3 v_pos;
+out vec2 v_uv;
+out vec4 v_prm;
+void main() {
+  v_pos = a_pos;
+  v_uv  = a_uv;
+  v_prm = a_prm;
+  gl_Position = u_vp * vec4(a_pos, 1.0);
+}`;
+
+const vfxFS = `#version 300 es
+precision highp float;
+in vec3 v_pos;
+in vec2 v_uv;
+in vec4 v_prm;
+uniform float u_time;
+out vec4 frag;
+
+const float TAU = 6.28318530718;
+
+float hash21(vec2 p) {
+  p = fract(p * vec2(123.34, 456.21));
+  p += dot(p, p + 45.32);
+  return fract(p.x * p.y);
+}
+float vnoise(vec2 p) {
+  vec2 i = floor(p), f = fract(p);
+  vec2 u = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash21(i), hash21(i+vec2(1,0)), u.x),
+             mix(hash21(i+vec2(0,1)), hash21(i+vec2(1,1)), u.x), u.y);
+}
+float fbm(vec2 p) {
+  float s = 0.0, a = 0.5;
+  for (int i = 0; i < 4; i++) {
+    s += a * vnoise(p);
+    p = p * 2.04 + vec2(13.7, 29.3);
+    a *= 0.5;
+  }
+  return s;
+}
+
+void main() {
+  int   lid   = int(v_prm.x + 0.5);
+  float lt    = clamp(v_prm.y, 0.0, 1.0);
+  float alp   = v_prm.z;
+  float seed  = v_prm.w;
+  float t     = u_time;
+
+  vec3 cWhite  = vec3(1.0, 1.0, 1.0);
+  vec3 cMint0  = vec3(0.420, 1.000, 0.722); // #6BFFB8
+  vec3 cMint1  = vec3(0.502, 1.000, 0.961); // #80FFF5
+  vec3 cRingHi = vec3(0.596, 1.000, 0.973); // #98FFF8
+  vec3 cRingMd = vec3(0.298, 0.878, 0.847); // #4CE0D8
+  vec3 cRingDk = vec3(0.133, 0.659, 0.659); // #22A8A8
+  vec3 cLine   = vec3(0.761, 1.000, 0.980); // #C2FFFA
+  vec3 cMist   = vec3(0.847, 1.000, 0.976); // #D8FFF9
+  vec3 cDustA  = vec3(0.435, 0.522, 0.510); // #6F8582
+  vec3 cDustB  = vec3(0.561, 0.651, 0.639); // #8FA6A3
+  vec3 cOrb    = vec3(0.612, 1.000, 0.961); // #9CFFF5
+
+  vec3 col = cWhite;
+  float outA = 0.0;
+
+  if (lid == 1) {
+    // LAYER 1: Impact Star Burst (0.00..0.35s, Additive, 100% SEAMLESS via cos/sin)
+    vec2 p = v_uv * 2.0 - 1.0;
+    float r = length(p);
+    if (r > 1.0) discard;
+    if (seed > 1.5) {
+      // Soft wide mint-green outer halo sub-layer (augments Bloom spillover)
+      float g = exp(-r * r * 3.4) * (1.0 - r * r);
+      vec3 haloC = mix(cMint0, cMint1, smoothstep(0.24, 0.55, lt));
+      col = haloC * 1.15;
+      outA = g * alp;
+    } else if (seed > 0.5) {
+      // Stage 1 (0.00..0.04s) tiny bright mint-green tip contact flash
+      float g = exp(-r * r * 5.5) * (1.0 - r);
+      col = mix(cMint0, cWhite, smoothstep(0.3, 0.95, g)) * 2.2;
+      outA = g * alp;
+    } else {
+      float th = atan(p.y, p.x);
+      vec2 dir = vec2(cos(th), sin(th)); // Seamless 360° unit circle coordinate
+      float n = vnoise(dir * 2.6 + vec2(lt * 1.9, -lt * 1.4));
+      float spike  = pow(abs(sin(th * 9.0  + n * 1.35)), 2.0);
+      float spike2 = pow(abs(sin(th * 15.0 - n * 1.85 + 0.7)), 3.0);
+      float r_edge = 0.52 + 0.44 * max(spike, spike2 * 0.78);
+      float outer = 1.0 - smoothstep(r_edge - 0.10, r_edge + 0.02, r);
+      float hollowR = smoothstep(0.32, 0.95, lt) * 0.62;
+      float inner = smoothstep(hollowR - 0.10, hollowR + 0.14, r);
+      float coreHot = (1.0 - smoothstep(0.0, 0.42, r)) * (1.0 - smoothstep(0.25, 0.55, lt));
+      float shape = outer * inner;
+      vec3 rimCol = mix(cMint0, cMint1, smoothstep(0.26, 0.48, lt));
+      col = mix(rimCol, cWhite * 2.6, clamp(coreHot + pow(shape, 2.2) * 0.65, 0.0, 1.0));
+      outA = clamp((shape * 0.92 + coreHot * 1.15) * alp, 0.0, 1.0);
+    }
+  } else if (lid == 2) {
+    // LAYER 2: Radial Undulating Dotted Cyan Field Lines radiating outward from center!
+    vec2 p = v_uv * 2.0 - 1.0;
+    float r = length(p);
+    if (r > 1.0) discard;
+    float th = atan(p.y, p.x);
+    vec2 dir = vec2(cos(th), sin(th));
+
+    // Organic S-wave angular undulation as each radial line radiates outward (seamless via integer harmonics)
+    float sWave = 0.15 * sin(r * 10.5 - t * 3.2 + sin(th * 4.0 + 0.5) * 1.15)
+                + 0.06 * cos(r * 6.0  + th * 3.0 - t * 1.8);
+    float th_wave = th + sWave * smoothstep(0.14, 0.78, r);
+
+    // 54 radial field lines around 360° (integer harmonic count = 100% seamless at ±π!)
+    const float N_LINES = 54.0;
+    float angPh = (th_wave / TAU) * N_LINES;
+    float lineId = mod(floor(angPh), N_LINES);
+    float dist = abs(fract(angPh) - 0.5);
+    float fw = max(fwidth(angPh), 0.045);
+    float line = 1.0 - smoothstep(fw * 0.45, fw * 1.55, dist);
+
+    // Strictly OUTSIDE the ring, wiping inner->outer slightly slower than the ring
+    float innerWipe = mix(0.48, 0.96, smoothstep(0.18, 1.0, lt));
+    float radProg = clamp((r - innerWipe) / max(1.0 - innerWipe, 0.05), 0.0, 1.0);
+
+    // Dense near inner ring edge -> progressively & irregularly sparser outward!
+    // Each radial line has its own irregular reach + multi-lobe envelope + FBM breakup
+    float lineSeed = hash21(vec2(lineId * 1.37, 7.13));
+    float lobeEnv = 0.72 + 0.24 * sin(th * 5.0 + 0.4) * cos(th * 2.0 - 0.7);
+    float lineMaxR = mix(innerWipe + 0.10, lobeEnv + 0.06, pow(lineSeed, 0.68));
+    float irregularDrop = 1.0 - smoothstep(lineMaxR - 0.11, lineMaxR, r);
+
+    // Dot cadence also becomes sparser & more broken as r moves outward
+    float dotPh = r * mix(80.0, 52.0, radProg) - t * 9.0;
+    float dotDist = abs(fract(dotPh) - 0.5);
+    float dotFw = max(fwidth(dotPh), 0.06);
+    float dotDuty = mix(0.32, 0.14, radProg);
+    float dots = 1.0 - smoothstep(dotDuty, dotDuty + dotFw * 1.2, dotDist);
+
+    float innerEdge = smoothstep(innerWipe - 0.03, innerWipe + 0.06, r);
+    float outerBreak = smoothstep(radProg * 0.62, radProg * 0.62 + 0.28, fbm(dir * (2.4 + r * 2.6) - vec2(0.0, t * 0.7)));
+    float mask = innerEdge * irregularDrop * mix(1.0, outerBreak, smoothstep(0.15, 0.85, radProg));
+
+    // Pure vivid aqua-cyan (#4CE0D8 -> #8CFFF8), NEVER plain white!
+    col = mix(vec3(0.22, 0.84, 0.84), vec3(0.55, 0.99, 0.96), smoothstep(innerWipe, 0.92, r));
+    outA = line * mix(0.18, 1.0, dots) * mask * alp * 0.95;
+  } else if (lid == 3) {
+    // LAYER 3: Sharp Painterly Anime Swirl Ribbons with REAL EMPTY GAPS (matches user's uploaded ref!)
+    float u = v_uv.x;
+    float v = v_uv.y;
+    float spin = (1.0 - pow(1.0 - lt, 2.2)) * 1.55;
+    float ang = u * TAU - spin * TAU;
+    vec2 ringC = vec2(cos(ang), sin(ang));
+    float angSheared = ang + v * 3.2;
+    vec2 swirlC = vec2(cos(angSheared), sin(angSheared));
+
+    float bigGap = fbm(ringC * 1.45 + vec2(v * 2.2, -spin * 0.6));
+    float wisp1  = fbm(swirlC * 1.85 + vec2(v * 3.4, 0.8));
+    float wisp2  = vnoise(swirlC * 4.2 + vec2(v * 6.0, 2.3));
+    float outerProg = smoothstep(0.18, 0.94, v);
+
+    float field = bigGap * 0.52 + wisp1 * 0.42 + wisp2 * 0.22 - outerProg * 0.28;
+    float cutThresh = mix(0.42, 0.64, outerProg);
+    float ribbonMask = smoothstep(cutThresh, cutThresh + 0.085, field);
+    float thinArc = smoothstep(0.68, 0.75, wisp1 * 0.65 + wisp2 * 0.45) * (1.0 - outerProg * 0.55);
+    float shape = max(ribbonMask, thinArc * 0.72);
+    if (shape < 0.02) discard;
+
+    // 0.75s..1.35s Seamless Smoothstep Noise Dissolve
+    float dissProg = smoothstep(0.48, 0.98, lt);
+    float arcNoise = fbm(ringC * 1.55 + vec2(1.7, v * 0.9));
+    float dissMask = smoothstep(dissProg - 0.12, dissProg + 0.08, arcNoise);
+    if (dissMask < 0.02) discard;
+
+    float vFade = smoothstep(0.0, 0.12, v) * (1.0 - smoothstep(0.84, 1.0, v));
+    if (seed > 0.5) {
+      float edgeLine = smoothstep(cutThresh, cutThresh + 0.05, field) * (1.0 - smoothstep(cutThresh + 0.05, cutThresh + 0.14, field));
+      vec3 bodyCol = mix(cRingMd, cRingHi, smoothstep(cutThresh + 0.05, cutThresh + 0.30, field));
+      col = mix(bodyCol, vec3(0.14, 0.44, 0.46), edgeLine * 0.32);
+      outA = clamp(shape * vFade * dissMask * alp * 0.62, 0.0, 0.72);
+    } else {
+      float coreHot = smoothstep(cutThresh + 0.10, cutThresh + 0.32, field);
+      col = mix(cRingMd, cRingHi, coreHot);
+      col = mix(col, cWhite * 1.35, pow(coreHot, 1.8) * 0.65);
+      outA = clamp((coreHot * 0.75 + shape * 0.25) * vFade * dissMask * alp * 0.58, 0.0, 0.68);
+    }
+  } else if (lid == 4) {
+    // LAYER 4: Bold Tall Pure-White Erupting Crown Wind Spikes (exact anime sharp shard look!)
+    float widthTaper = pow(max(1.0 - v_uv.x, 0.0), 1.45) * smoothstep(0.0, 0.18, v_uv.x);
+    float along = smoothstep(0.0, 0.10, v_uv.x) * (1.0 - smoothstep(0.94, 1.0, v_uv.x));
+    float ac = abs(v_uv.y * 2.0 - 1.0) / max(widthTaper, 0.02);
+    float core = 1.0 - smoothstep(0.0, 0.62, ac);
+    float edge = 1.0 - smoothstep(0.42, 1.0, ac);
+    col = mix(cMint1, cWhite * 2.0, core);
+    outA = clamp((core * 1.15 + edge * 0.48) * along * alp, 0.0, 1.0);
+  } else if (lid == 5) {
+    // LAYER 5: Patchy Shockwave Air Mist (0.15..0.80s, AlphaBlend, non-uniform wisps & gaps)
+    vec2 p = v_uv * 2.0 - 1.0;
+    float r = length(p);
+    if (r > 1.0) discard;
+    float th = atan(p.y, p.x);
+    vec2 dir = vec2(cos(th), sin(th));
+    float clump = smoothstep(0.30, 0.78, fbm(dir * 2.1 + vec2(r * 1.6 - lt * 1.8, -r * 1.2)));
+    float jag = fbm(dir * 3.2 + vec2(r * 2.4 - lt * 2.4, -r * 1.6));
+    float outer = 1.0 - smoothstep(0.56 + jag * 0.38, 0.98, r);
+    float inner = smoothstep(0.30, 0.56, r);
+    float streaks = pow(vnoise(dir * 7.5 + vec2(r * 1.8 - lt * 3.0)), 1.4);
+    col = cMist;
+    outA = clamp(outer * inner * (0.25 + 0.95 * streaks) * clump * alp, 0.0, 0.34);
+  } else if (lid == 6) {
+    // LAYER 6: Non-Uniform Low-Saturation Grey-Teal Dust Clouds (0.55..2.00s, STRICT AlphaBlend)
+    vec2 p = v_uv * 2.0 - 1.0;
+    float r = length(p);
+    if (r > 1.0) discard;
+    float n = fbm(v_uv * 3.8 + vec2(seed * 5.3, -lt * 0.8));
+    float billow = smoothstep(0.26, 0.82, n);
+    float puff = smoothstep(0.94, 0.22, r + (n - 0.5) * 0.55) * (0.35 + 0.85 * billow);
+    float floorSoft = smoothstep(0.0, 0.24, v_pos.y);
+    float tailDiss = smoothstep(smoothstep(0.52, 1.0, lt) * 0.85, 0.95, n + 0.32);
+    float shade = clamp(0.38 + 0.62 * v_uv.y + (n - 0.5) * 0.28, 0.0, 1.0);
+    col = mix(cDustA, cDustB, shade);
+    outA = clamp(puff * floorSoft * tailDiss * alp, 0.0, 0.62);
+  } else {
+    // LAYER 7: Lingering Cyan Orbs & Rising Embers (0.70..1.85s, Additive, #9CFFF5)
+    vec2 p = v_uv * 2.0 - 1.0;
+    float r2 = dot(p, p);
+    if (r2 > 1.0) discard;
+    float isEmber = step(0.5, seed);
+    float g = isEmber > 0.5 ? exp(-r2 * 5.2) : exp(-r2 * 3.0) * (1.0 - r2);
+    col = mix(cOrb, cWhite, g * (isEmber > 0.5 ? 0.75 : 0.35));
+    outA = clamp(g * alp, 0.0, 0.95);
+  }
+
+  if (outA < 0.008) discard;
+  frag = vec4(col, outA);
+}`;
+
+/* ---------- 3. Half-Resolution Ping-Pong Gaussian Bloom Post-Process Shaders ---------- */
+const postVS = `#version 300 es
+out vec2 v_uv;
+void main() {
+  vec2 p = vec2((gl_VertexID == 1) ? 3.0 : -1.0, (gl_VertexID == 2) ? 3.0 : -1.0);
+  v_uv = p * 0.5 + 0.5;
+  gl_Position = vec4(p, 0.0, 1.0);
+}`;
+
+const extractFS = `#version 300 es
+precision highp float;
+in vec2 v_uv;
+uniform sampler2D u_tex;
+uniform float u_thresh;
+out vec4 frag;
+void main() {
+  vec3 c = texture(u_tex, v_uv).rgb;
+  float mx = max(c.r, max(c.g, c.b));
+  // Soft knee threshold so only high-energy L1/L3/L4 bloom; L6 grey-teal dust stays completely un-bloomed!
+  float w = smoothstep(u_thresh, u_thresh + 0.25, mx);
+  frag = vec4(c * w, 1.0);
+}`;
+
+const blurFS = `#version 300 es
+precision highp float;
+in vec2 v_uv;
+uniform sampler2D u_tex;
+uniform vec2 u_dir; // (1/w, 0) or (0, 1/h)
+out vec4 frag;
+void main() {
+  const float w0 = 0.227027;
+  const float w1 = 0.1945946;
+  const float w2 = 0.1216216;
+  const float w3 = 0.054054;
+  const float w4 = 0.016216;
+  vec3 sum = texture(u_tex, v_uv).rgb * w0;
+  sum += (texture(u_tex, v_uv + u_dir * 1.2).rgb + texture(u_tex, v_uv - u_dir * 1.2).rgb) * w1;
+  sum += (texture(u_tex, v_uv + u_dir * 2.4).rgb + texture(u_tex, v_uv - u_dir * 2.4).rgb) * w2;
+  sum += (texture(u_tex, v_uv + u_dir * 3.8).rgb + texture(u_tex, v_uv - u_dir * 3.8).rgb) * w3;
+  sum += (texture(u_tex, v_uv + u_dir * 5.2).rgb + texture(u_tex, v_uv - u_dir * 5.2).rgb) * w4;
+  frag = vec4(sum, 1.0);
+}`;
+
+const compositeFS = `#version 300 es
+precision highp float;
+in vec2 v_uv;
+uniform sampler2D u_scene;
+uniform sampler2D u_bloom;
+uniform float u_bloom_str;
+out vec4 frag;
+void main() {
+  vec3 base  = texture(u_scene, v_uv).rgb;
+  vec3 bloom = texture(u_bloom, v_uv).rgb;
+  vec3 c = base + bloom * u_bloom_str;
+  // Soft filmic shoulder to keep pure-white core luminous while preserving cyan-mint saturation
+  c = c / (vec3(1.0) + max(c - vec3(0.85), vec3(0.0)) * 0.55);
+  frag = vec4(clamp(c, 0.0, 1.0), 1.0);
+}`;
+
+const opaqueProg    = compileProg(opaqueVS, opaqueFS);
+const vfxProg       = compileProg(vfxVS, vfxFS);
+const extractProg   = compileProg(postVS, extractFS);
+const blurProg      = compileProg(postVS, blurFS);
+const compositeProg = compileProg(postVS, compositeFS);
+const emptyVao      = gl.createVertexArray();
+
+/* ---------- Offscreen Scene + Half-Res Ping-Pong Bloom FBOs ---------- */
+function createRT(w, h, withDepth) {
+  const fbo = gl.createFramebuffer();
+  gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+  const tex = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, tex);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+  let rbo = null;
+  if (withDepth) {
+    rbo = gl.createRenderbuffer();
+    gl.bindRenderbuffer(gl.RENDERBUFFER, rbo);
+    gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, w, h);
+    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, rbo);
+  }
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  return { fbo, tex, rbo, w, h };
+}
+const sceneRT  = createRT(canvas.width, canvas.height, true);
+const bloomW   = Math.max(1, canvas.width >> 1);
+const bloomH   = Math.max(1, canvas.height >> 1);
+const bloomA   = createRT(bloomW, bloomH, false);
+const bloomB   = createRT(bloomW, bloomH, false);
+
+/* ---------- Static Opaque Scene Geometry (Ground + Stylized 3D Gilberta) ---------- */
+function buildOpaqueScene() {
+  const verts = [];
+  const pushTri = (a, b, c, col) => {
+    const ux=b[0]-a[0], uy=b[1]-a[1], uz=b[2]-a[2];
+    const vx=c[0]-a[0], vy=c[1]-a[1], vz=c[2]-a[2];
+    let nx=uy*vz-uz*vy, ny=uz*vx-ux*vz, nz=ux*vy-uy*vx;
+    const nl = Math.hypot(nx, ny, nz) || 1; nx/=nl; ny/=nl; nz/=nl;
+    for (const p of [a, b, c]) verts.push(p[0],p[1],p[2], nx,ny,nz, col[0],col[1],col[2]);
+  };
+  const pushQuad = (a,b,c,d,col) => { pushTri(a,b,c,col); pushTri(a,c,d,col); };
+  const pushCone = (cx, y0, y1, r0, r1, segs, col) => {
+    for (let i = 0; i < segs; i++) {
+      const a0 = i/segs*Math.PI*2, a1 = (i+1)/segs*Math.PI*2;
+      const p00 = [cx+Math.cos(a0)*r0, y0, Math.sin(a0)*r0];
+      const p01 = [cx+Math.cos(a1)*r0, y0, Math.sin(a1)*r0];
+      const p11 = [cx+Math.cos(a1)*r1, y1, Math.sin(a1)*r1];
+      const p10 = [cx+Math.cos(a0)*r1, y1, Math.sin(a0)*r1];
+      pushQuad(p00, p01, p11, p10, col);
+    }
+  };
+  const S = 11.0;
+  pushQuad([-S,0,S],[S,0,S],[S,0,-S],[-S,0,-S], [0.12,0.14,0.17]);
+  pushCone(-0.11, 0.0, 0.72, 0.055, 0.075, 10, [0.10,0.11,0.15]);
+  pushCone( 0.11, 0.0, 0.72, 0.055, 0.075, 10, [0.10,0.11,0.15]);
+  pushCone(0.0, 0.36, 0.96, 0.36, 0.16, 16, [0.76,0.16,0.17]);
+  pushCone(0.0, 0.96, 1.38, 0.17, 0.15, 12, [0.13,0.15,0.19]);
+  pushCone(0.0, 1.38, 1.50, 0.09, 0.12, 12, [0.85,0.72,0.66]);
+  pushCone(0.0, 1.50, 1.64, 0.12, 0.04, 12, [0.38,0.25,0.19]);
+
+  const vao = gl.createVertexArray();
+  const vbo = gl.createBuffer();
+  gl.bindVertexArray(vao);
+  gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(verts), gl.STATIC_DRAW);
+  gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 36, 0);
+  gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 36, 12);
+  gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 3, gl.FLOAT, false, 36, 24);
+  gl.bindVertexArray(null);
+  return { vao, count: verts.length / 9 };
+}
+const opaqueScene = buildOpaqueScene();
+
+/* ---------- Dynamic VFX Batcher ---------- */
+const MAX_V = 28000;
+const vfxBuf = new Float32Array(MAX_V * 9);
+const vfxVao = gl.createVertexArray();
+const vfxVbo = gl.createBuffer();
+gl.bindVertexArray(vfxVao);
+gl.bindBuffer(gl.ARRAY_BUFFER, vfxVbo);
+gl.bufferData(gl.ARRAY_BUFFER, vfxBuf.byteLength, gl.DYNAMIC_DRAW);
+gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 36, 0);
+gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 2, gl.FLOAT, false, 36, 12);
+gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 4, gl.FLOAT, false, 36, 20);
+gl.bindVertexArray(null);
+
+let vCount = 0;
+function vPush(x,y,z, u,v, lid,lt,alp,sd) {
+  if (vCount >= MAX_V) return;
+  const o = vCount * 9;
+  vfxBuf[o]=x; vfxBuf[o+1]=y; vfxBuf[o+2]=z;
+  vfxBuf[o+3]=u; vfxBuf[o+4]=v;
+  vfxBuf[o+5]=lid; vfxBuf[o+6]=lt; vfxBuf[o+7]=alp; vfxBuf[o+8]=sd;
+  vCount++;
+}
+function vQuad(p0,p1,p2,p3, lid,lt,alp,sd) {
+  vPush(p0[0],p0[1],p0[2], 0,0, lid,lt,alp,sd);
+  vPush(p1[0],p1[1],p1[2], 1,0, lid,lt,alp,sd);
+  vPush(p2[0],p2[1],p2[2], 1,1, lid,lt,alp,sd);
+  vPush(p0[0],p0[1],p0[2], 0,0, lid,lt,alp,sd);
+  vPush(p2[0],p2[1],p2[2], 1,1, lid,lt,alp,sd);
+  vPush(p3[0],p3[1],p3[2], 0,1, lid,lt,alp,sd);
+}
+function vGroundQuad(y, r, lid,lt,alp,sd) {
+  vQuad([-r,y,-r],[r,y,-r],[r,y,r],[-r,y,r], lid,lt,alp,sd);
+}
+function vBillboard(cx,cy,cz, rx,ry, rot, camRight, camUp, lid,lt,alp,sd) {
+  const c = Math.cos(rot), s = Math.sin(rot);
+  const ux = (camRight[0]*c + camUp[0]*s)*rx, uy = (camRight[1]*c + camUp[1]*s)*rx, uz = (camRight[2]*c + camUp[2]*s)*rx;
+  const vx = (-camRight[0]*s + camUp[0]*c)*ry, vy = (-camRight[1]*s + camUp[1]*c)*ry, vz = (-camRight[2]*s + camUp[2]*c)*ry;
+  vQuad(
+    [cx-ux-vx, cy-uy-vy, cz-uz-vz],
+    [cx+ux-vx, cy+uy-vy, cz+uz-vz],
+    [cx+ux+vx, cy+uy+vy, cz+uz+vz],
+    [cx-ux+vx, cy-uy+vy, cz-uz+vz],
+    lid,lt,alp,sd
+  );
+}
+function vCurvedRing(rCenter, rThick, yBase, height, uSegs, vSegs, lid, lt, alp, sd) {
+  // Single sculptural curved 3D glass-torus/bowl ring (rounded profile like the 2 screenshots!)
+  for (let j = 0; j < vSegs; j++) {
+    const v0 = j / vSegs, v1 = (j + 1) / vSegs;
+    const p0a = (v0 - 0.5) * Math.PI * 1.25;
+    const p1a = (v1 - 0.5) * Math.PI * 1.25;
+    const r0 = rCenter + Math.cos(p0a) * rThick;
+    const y0 = yBase + (0.5 + 0.5 * Math.sin(p0a)) * height;
+    const r1 = rCenter + Math.cos(p1a) * rThick;
+    const y1 = yBase + (0.5 + 0.5 * Math.sin(p1a)) * height;
+    for (let i = 0; i < uSegs; i++) {
+      const u0 = i / uSegs, u1 = (i + 1) / uSegs;
+      const a0 = u0 * Math.PI * 2, a1 = u1 * Math.PI * 2;
+      const c0 = Math.cos(a0), s0 = Math.sin(a0), c1 = Math.cos(a1), s1 = Math.sin(a1);
+      vPush(c0*r0, y0, s0*r0, u0, v0, lid, lt, alp, sd);
+      vPush(c1*r0, y0, s1*r0, u1, v0, lid, lt, alp, sd);
+      vPush(c1*r1, y1, s1*r1, u1, v1, lid, lt, alp, sd);
+      vPush(c0*r0, y0, s0*r0, u0, v0, lid, lt, alp, sd);
+      vPush(c1*r1, y1, s1*r1, u1, v1, lid, lt, alp, sd);
+      vPush(c0*r1, y1, s0*r1, u0, v1, lid, lt, alp, sd);
+    }
+  }
+}
+
+function flushBatch(additive, vp, t) {
+  if (vCount === 0) return;
+  gl.useProgram(vfxProg);
+  gl.uniformMatrix4fv(gl.getUniformLocation(vfxProg, 'u_vp'), false, vp);
+  gl.uniform1f(gl.getUniformLocation(vfxProg, 'u_time'), t);
+  gl.enable(gl.BLEND);
+  if (additive) gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
+  else          gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+  gl.depthMask(false);
+  gl.disable(gl.CULL_FACE);
+
+  gl.bindVertexArray(vfxVao);
+  gl.bindBuffer(gl.ARRAY_BUFFER, vfxVbo);
+  gl.bufferSubData(gl.ARRAY_BUFFER, 0, vfxBuf.subarray(0, vCount * 9));
+  gl.drawArrays(gl.TRIANGLES, 0, vCount);
+  vCount = 0;
+}
+
+/* ---------- Easing & Deterministic Hash ---------- */
+const clamp = (x,a,b) => Math.max(a, Math.min(b, x));
+const smoothstep = (e0,e1,x) => { const t = clamp((x-e0)/(e1-e0),0,1); return t*t*(3-2*t); };
+const easeOutExpo  = x => x >= 1 ? 1 : 1 - Math.pow(2, -10 * x);
+const easeOutCubic = x => 1 - Math.pow(1 - x, 3);
+const hash1 = n => (Math.sin(n * 127.1 + 311.7) * 43758.5453) % 1;
+const rand01 = n => { const v = hash1(n); return v < 0 ? v + 1 : v; };
+
+/* Precompute 12 tall bold erupting crown spikes & 14 dual-ring L6 dust puffs */
+const SPIKES = Array.from({ length: 12 }, (_, i) => {
+  const baseAng = (i / 12) * Math.PI * 2;
+  return {
+    ang:   baseAng + (rand01(i * 3.1 + 1) - 0.5) * 0.24,
+    pitch: (30 + rand01(i * 5.7 + 2) * 38) * Math.PI / 180,
+    yaw:   0.14 + rand01(i * 7.3 + 3) * 0.14,
+    delay: rand01(i * 11.3 + 4) * 0.07,
+    len:   2.15 + rand01(i * 13.7 + 5) * 1.05,
+    width: 0.17 + rand01(i * 17.1 + 6) * 0.09
+  };
+});
+
+const DUST_PUFFS = Array.from({ length: 14 }, (_, i) => {
+  const inner = i < 6;
+  const ringIdx = inner ? i : (i - 6);
+  const ringN   = inner ? 6 : 8;
+  return {
+    ang:     (ringIdx / ringN) * Math.PI * 2 + (inner ? 0.22 : 0.61) + (rand01(i * 4.3 + 9) - 0.5) * 0.38,
+    baseRad: inner ? (1.42 + rand01(i * 6.1) * 0.45) : (2.10 + rand01(i * 8.3) * 0.65),
+    outSpd:  inner ? (0.65 + rand01(i * 9.7) * 0.35) : (0.95 + rand01(i * 2.9) * 0.45),
+    delay:   0.04 + rand01(i * 12.1) * 0.12,
+    baseY:   0.12 + rand01(i * 14.3) * 0.14,
+    riseY:   0.42 + rand01(i * 16.7) * 0.28,
+    scale:   (inner ? 0.48 : 0.62) + rand01(i * 19.3) * 0.24,
+    spinDir: (i % 2 ? 1 : -1) * (0.45 + rand01(i * 21.1) * 0.45),
+    seed:    (i + 0.5) / 14
+  };
+});
+
+/* ---------- Camera & UI State ---------- */
+let camYaw = 0.58, camPitch = 0.34, camDist = 5.4;
+let playing = true, looping = true, speed = 1.0, studio = true;
+let timingMode = 'valor'; // 'valor' (split: crisp 0..0.55s burst + 1.35s dust tail) | 'full' (2.00s)
+let simT = 0.34;          // Normalized spec timeline 0..2.0
+const L = { 1:true, 2:true, 3:true, 4:true, 5:true, 6:true, 7:true, 8:true };
+
+const hud = document.getElementById('hud');
+const scrub = document.getElementById('scrub');
+const timeLabel = document.getElementById('timeLabel');
+
+/* Split Valor timing: compress front high-energy burst (0..0.90s spec -> 0..0.55s real),
+ * keep lingering dust & embers tail unhurried (0.90..2.00s spec -> 0.55..1.35s real). */
+function specToReal(st) {
+  if (timingMode === 'full') return st;
+  if (st <= 0.90) return st * (0.55 / 0.90);
+  return 0.55 + (st - 0.90) * ((1.35 - 0.55) / (2.00 - 0.90));
+}
+function totalRealDur() { return timingMode === 'full' ? 2.00 : 1.35; }
+function advanceSpecT(curSpec, dtReal) {
+  if (timingMode === 'full') return curSpec + dtReal;
+  const rate = curSpec < 0.90 ? (0.90 / 0.55) : ((2.00 - 0.90) / (1.35 - 0.55));
+  return curSpec + dtReal * rate;
+}
+
+function stageText(t) {
+  if (t < 0.04) return '阶段 1 · 触地蓄能点闪';
+  if (t < 0.25) return '阶段 2 · 高能星芒爆闪 + 底光';
+  if (t < 0.80) return '阶段 3 · 3D旋涡环 + 波纹线 + 锐刺';
+  if (t < 1.45) return '阶段 4 · 断裂溶解 + 青灰尘雾升腾';
+  return '阶段 5 · 烟尘余晖消散';
+}
+
+function runBloomPass() {
+  gl.disable(gl.DEPTH_TEST);
+  gl.disable(gl.BLEND);
+  gl.bindVertexArray(emptyVao);
+
+  // 1. Bright extract -> bloomA (half-res)
+  gl.bindFramebuffer(gl.FRAMEBUFFER, bloomA.fbo);
+  gl.viewport(0, 0, bloomW, bloomH);
+  gl.useProgram(extractProg);
+  gl.activeTexture(gl.TEXTURE0);
+  gl.bindTexture(gl.TEXTURE_2D, sceneRT.tex);
+  gl.uniform1i(gl.getUniformLocation(extractProg, 'u_tex'), 0);
+  gl.uniform1f(gl.getUniformLocation(extractProg, 'u_thresh'), studio ? 0.82 : 0.68);
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+
+  // 2. Ping-pong Gaussian blur (2 iterations for silky halo spillover)
+  gl.useProgram(blurProg);
+  const uTex = gl.getUniformLocation(blurProg, 'u_tex');
+  const uDir = gl.getUniformLocation(blurProg, 'u_dir');
+  gl.uniform1i(uTex, 0);
+  for (let pass = 0; pass < 2; pass++) {
+    // Horizontal: bloomA -> bloomB
+    gl.bindFramebuffer(gl.FRAMEBUFFER, bloomB.fbo);
+    gl.bindTexture(gl.TEXTURE_2D, bloomA.tex);
+    gl.uniform2f(uDir, 1.0 / bloomW, 0.0);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    // Vertical: bloomB -> bloomA
+    gl.bindFramebuffer(gl.FRAMEBUFFER, bloomA.fbo);
+    gl.bindTexture(gl.TEXTURE_2D, bloomB.tex);
+    gl.uniform2f(uDir, 0.0, 1.0 / bloomH);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+  }
+
+  // 3. Final composite to default framebuffer
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  gl.viewport(0, 0, canvas.width, canvas.height);
+  gl.useProgram(compositeProg);
+  gl.activeTexture(gl.TEXTURE0);
+  gl.bindTexture(gl.TEXTURE_2D, sceneRT.tex);
+  gl.uniform1i(gl.getUniformLocation(compositeProg, 'u_scene'), 0);
+  gl.activeTexture(gl.TEXTURE1);
+  gl.bindTexture(gl.TEXTURE_2D, bloomA.tex);
+  gl.uniform1i(gl.getUniformLocation(compositeProg, 'u_bloom'), 1);
+  gl.uniform1f(gl.getUniformLocation(compositeProg, 'u_bloom_str'), studio ? 0.55 : 0.85);
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+}
+
+function renderFrame(t) {
+  gl.bindFramebuffer(gl.FRAMEBUFFER, sceneRT.fbo);
+  gl.viewport(0, 0, canvas.width, canvas.height);
+  if (studio) gl.clearColor(0.56, 0.58, 0.59, 1.0);
+  else        gl.clearColor(0.04, 0.06, 0.09, 1.0);
+  gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  gl.enable(gl.DEPTH_TEST);
+
+  const eye = [
+    Math.cos(camYaw) * Math.cos(camPitch) * camDist,
+    Math.sin(camPitch) * camDist + 0.55,
+    Math.sin(camYaw) * Math.cos(camPitch) * camDist
+  ];
+  const ctr = [0, 0.42, 0];
+  const view = mat4LookAt(eye, ctr, [0, 1, 0]);
+  const proj = mat4Persp(44 * Math.PI / 180, canvas.width / canvas.height, 0.1, 60.0);
+  const vp = mat4Mul(proj, view);
+  const camRight = [view[0], view[4], view[8]];
+  const camUp    = [view[1], view[5], view[9]];
+
+  // Layer 8: Dynamic Impact Point Light (0.04s..0.45s, peak at 0.06s)
+  let ptInt = 0.0;
+  let ptCol = [0.420, 1.000, 0.722];
+  if (L[8] && t >= 0.02 && t <= 0.48) {
+    const rise = smoothstep(0.02, 0.06, t);
+    const dec  = Math.exp(-Math.max(0, t - 0.06) * 8.5);
+    ptInt = rise * dec * 3.4;
+    const cm = smoothstep(0.06, 0.30, t);
+    ptCol = [0.420*(1-cm)+0.298*cm, 1.000*(1-cm)+0.878*cm, 0.722*(1-cm)+0.847*cm];
+  }
+
+  // 1. Opaque Pass (Ground + Stylized 3D Gilberta)
+  gl.disable(gl.BLEND);
+  gl.depthMask(true);
+  gl.disable(gl.CULL_FACE);
+  gl.useProgram(opaqueProg);
+  gl.uniformMatrix4fv(gl.getUniformLocation(opaqueProg, 'u_vp'), false, vp);
+  gl.uniform3fv(gl.getUniformLocation(opaqueProg, 'u_pt_col'), ptCol);
+  gl.uniform1f(gl.getUniformLocation(opaqueProg, 'u_pt_int'), ptInt);
+  gl.uniform1f(gl.getUniformLocation(opaqueProg, 'u_studio'), studio ? 1.0 : 0.0);
+  gl.bindVertexArray(opaqueScene.vao);
+  gl.drawArrays(gl.TRIANGLES, 0, opaqueScene.count);
+
+  /* STRICT RENDER ORDER: L2 -> L1 (Add) -> L5 -> L6 (Alpha, Back-to-Front) -> L3 -> L4 -> L7 (Add) */
+
+  // --- L2: Radial Dotted Cyan Field Lines OUTSIDE the ring, wiping inner->outer slightly slower than ring (0.08..1.18s) ---
+  if (L[2] && t >= 0.08 && t <= 1.18) {
+    const lt = (t - 0.08) / 1.10;
+    const r = 1.85 + 1.85 * easeOutCubic(lt);
+    const a = smoothstep(0.0, 0.10, lt) * (1.0 - smoothstep(0.82, 1.0, lt));
+    vGroundQuad(0.015, r, 2, lt, a, 0);
+  }
+
+  // --- L1: Impact Star Burst + Soft Mint Outer Halo (0.00..0.35s, Additive, Seamless) ---
+  if (L[1] && t >= 0.00 && t <= 0.35) {
+    if (t <= 0.06) {
+      const st1 = clamp(t / 0.05, 0, 1);
+      vGroundQuad(0.022, 0.22 + 0.12 * st1, 1, st1, 1.0 - smoothstep(0.5, 1.0, st1), 1.0);
+    }
+    if (t >= 0.02) {
+      const lt = (t - 0.02) / 0.33;
+      const r = 0.2 + 2.2 * easeOutExpo(lt);
+      const a = smoothstep(0.0, 0.08, lt) * (1.0 - smoothstep(0.55, 1.0, lt));
+      // Soft wide mint-green outer halo sub-layer (seed = 2.0)
+      vGroundQuad(0.018, r * 1.38, 1, lt, a * 0.42, 2.0);
+      // Main jagged star burst (seed = 0.0)
+      vGroundQuad(0.020, r, 1, lt, a, 0.0);
+    }
+  }
+  flushBatch(true, vp, t);
+
+  // --- L5: Patchy Shockwave Air Mist (0.15..0.80s, AlphaBlend) ---
+  if (L[5] && t >= 0.15 && t <= 0.80) {
+    const lt = (t - 0.15) / 0.65;
+    const r = 1.0 + 2.2 * easeOutCubic(lt);
+    const a = 0.32 * smoothstep(0.0, 0.12, lt) * (1.0 - smoothstep(0.28, 1.0, lt));
+    vGroundQuad(0.030, r, 5, lt, a, 0);
+  }
+
+  // --- L6: 14 Dual-Ring Grey-Teal Dust Clouds (varied per-puff density, Back-to-Front) ---
+  if (L[6] && t >= 0.55 && t <= 2.00) {
+    const activePuffs = [];
+    for (let i = 0; i < DUST_PUFFS.length; i++) {
+      const d = DUST_PUFFS[i];
+      const tStart = 0.55 + d.delay;
+      if (t < tStart || t > 2.00) continue;
+      const lt = (t - tStart) / (2.00 - tStart);
+      const densityVar = 0.45 + 0.70 * rand01(i * 23.7 + 5);
+      const a = smoothstep(0.0, 0.18, lt) * (1.0 - smoothstep(0.58, 1.0, lt)) * 0.56 * densityVar;
+      if (a < 0.01) continue;
+      const rad = d.baseRad + lt * d.outSpd;
+      const cx = Math.cos(d.ang) * rad;
+      const cz = Math.sin(d.ang) * rad;
+      const cy = d.baseY + lt * d.riseY;
+      const sc = d.scale * (0.80 + 0.80 * lt);
+      const rot = d.spinDir * (0.4 + lt * 0.65);
+      const dx = cx - eye[0], dy = cy - eye[1], dz = cz - eye[2];
+      activePuffs.push({ cx, cy, cz, sc, rot, lt, a, seed: d.seed, dist2: dx*dx + dy*dy + dz*dz });
+    }
+    // Sort strictly Back-to-Front relative to camera to prevent rotation pop
+    activePuffs.sort((a, b) => b.dist2 - a.dist2);
+    for (let i = 0; i < activePuffs.length; i++) {
+      const p = activePuffs[i];
+      vBillboard(p.cx, p.cy, p.cz, p.sc * 1.18, p.sc * 0.88, p.rot, camRight, camUp, 6, p.lt, p.a, p.seed);
+    }
+  }
+  // Single L3 translucent glass-body shell (taller, sleeker, airier curved profile)
+  if (L[3] && t >= 0.15 && t <= 1.35) {
+    const lt = (t - 0.15) / 1.20;
+    const a = smoothstep(0.0, 0.08, lt) * (1.0 - smoothstep(0.84, 1.0, lt));
+    const rMain = 1.25 + 1.15 * easeOutCubic(lt);
+    const hMain = 0.58 + 0.08 * (1.0 - lt);
+    vCurvedRing(rMain, 0.20, 0.04, hMain, 64, 8, 3, lt, a, 1.0);
+  }
+  flushBatch(false, vp, t);
+
+  // --- L3: SINGLE Sculptural 3D Swirl Ring Glow (0.15..1.35s, Additive, Seamless) ---
+  if (L[3] && t >= 0.15 && t <= 1.35) {
+    const lt = (t - 0.15) / 1.20;
+    const a = smoothstep(0.0, 0.08, lt) * (1.0 - smoothstep(0.84, 1.0, lt));
+    const rMain = 1.25 + 1.15 * easeOutCubic(lt);
+    const hMain = 0.58 + 0.08 * (1.0 - lt);
+    vCurvedRing(rMain, 0.18, 0.05, hMain, 64, 8, 3, lt, a, 0.0);
+  }
+
+  // --- L4: 12 Bold Tall Pure-White Erupting Crown Wind Spikes + Center Vertical Shards ---
+  if (L[4] && t >= 0.20 && t <= 0.78) {
+    const rRing = 1.15 + 1.15 * easeOutCubic(clamp((t - 0.15) / 1.20, 0, 1));
+    for (let i = 0; i < SPIKES.length; i++) {
+      const sp = SPIKES[i];
+      const t0 = 0.20 + sp.delay;
+      const dur = 0.50;
+      if (t < t0 || t > t0 + dur) continue;
+      const lt = (t - t0) / dur;
+      const a = smoothstep(0.0, 0.08, lt) * (1.0 - smoothstep(0.68, 1.0, lt));
+      const grow = easeOutExpo(lt);
+      const retract = Math.pow(lt, 1.85);
+      const rBase = rRing * (0.76 + 0.18 * (i % 2)) + retract * 0.45;
+      const len = sp.len * Math.max(0.18, grow - retract * 0.65);
+      const dx = Math.cos(sp.ang + sp.yaw) * Math.cos(sp.pitch);
+      const dy = Math.sin(sp.pitch);
+      const dz = Math.sin(sp.ang + sp.yaw) * Math.cos(sp.pitch);
+      const sx = -Math.sin(sp.ang + sp.yaw), sz = Math.cos(sp.ang + sp.yaw);
+      const hw = sp.width * (1.0 - 0.45 * lt);
+      const bx = Math.cos(sp.ang) * rBase, by = 0.08 + retract * 0.42, bz = Math.sin(sp.ang) * rBase;
+      const tx = bx + dx * len, ty = by + dy * len, tz = bz + dz * len;
+      vQuad([bx-sx*hw,by,bz-sz*hw],[tx-sx*hw*0.06,ty,tz-sz*hw*0.06],[tx+sx*hw*0.06,ty,tz+sz*hw*0.06],[bx+sx*hw,by,bz+sz*hw], 4, lt, a, i);
+      vQuad([bx-camRight[0]*hw*0.8,by,bz-camRight[2]*hw*0.8],[tx-camRight[0]*hw*0.05,ty,tz-camRight[2]*hw*0.05],[tx+camRight[0]*hw*0.05,ty,tz+camRight[2]*hw*0.05],[bx+camRight[0]*hw*0.8,by,bz+camRight[2]*hw*0.8], 4, lt, a * 0.9, i);
+    }
+    if (t <= 0.75) {
+      const lt = (t - 0.20) / 0.55;
+      const a = smoothstep(0.0, 0.08, lt) * (1.0 - smoothstep(0.70, 1.0, lt));
+      for (let k = 0; k < 3; k++) {
+        const a0 = k * 2.1 + 0.35;
+        const rad = 0.28 + (k % 2) * 0.14;
+        const bx = Math.cos(a0) * rad, bz = Math.sin(a0) * rad;
+        const y0 = 0.06 + 0.65 * Math.pow(lt, 1.45);
+        const y1 = 0.55 + 1.55 * easeOutCubic(lt);
+        const hw = 0.14 * (1.0 - 0.45 * lt);
+        vQuad([bx-camRight[0]*hw,y0,bz-camRight[2]*hw],[bx-camRight[0]*hw*0.06,y1,bz-camRight[2]*hw*0.06],[bx+camRight[0]*hw*0.06,y1,bz+camRight[2]*hw*0.06],[bx+camRight[0]*hw,y0,bz+camRight[2]*hw], 4, lt, a * 0.98, k+20);
+      }
+    }
+  }
+
+  // --- L7: Lingering Cyan Orbs & Rising Embers (0.70..1.85s, Additive) ---
+  if (L[7] && t >= 0.70 && t <= 1.85) {
+    const lt = (t - 0.70) / 1.15;
+    const baseA = smoothstep(0.0, 0.14, lt) * (1.0 - smoothstep(0.55, 1.0, lt));
+    for (let i = 0; i < 4; i++) {
+      const ang = i * (Math.PI * 0.5) + 0.65;
+      const rad = 1.95 + (i % 2) * 0.45 + lt * 0.45;
+      const pulse = 0.72 + 0.28 * Math.sin(t * 5.2 + i * 1.9);
+      vBillboard(Math.cos(ang)*rad, 0.34 + lt*0.32, Math.sin(ang)*rad, 0.55, 0.55, 0, camRight, camUp, 7, lt, baseA * pulse * 0.65, 0.0);
+    }
+    for (let i = 0; i < 16; i++) {
+      const ang = i * 2.39996 + 0.2;
+      const rad = 1.45 + ((i * 19) % 13) * 0.11 + lt * 0.35;
+      const cy  = 0.12 + ((i * 7) % 11) * 0.05 + lt * (0.85 + (i % 3) * 0.28);
+      const sz  = 0.045 + (i % 3) * 0.015;
+      vBillboard(Math.cos(ang)*rad, cy, Math.sin(ang)*rad, sz, sz, 0, camRight, camUp, 7, lt, baseA * 0.95, 1.0);
+    }
+  }
+  flushBatch(true, vp, t);
+
+  // Half-Resolution Ping-Pong Gaussian Bloom + Composite
+  runBloomPass();
+
+  const realT = specToReal(t);
+  const tot   = totalRealDur();
+  hud.textContent = `t = ${realT.toFixed(2)}s / ${tot.toFixed(2)}s · ${stageText(t)}`;
+  timeLabel.textContent = `${realT.toFixed(2)}s / ${tot.toFixed(2)}s`;
+  scrub.value = t.toFixed(3);
+}
+
+renderFrame(simT);
+
+let lastTs = performance.now();
+function loop(ts) {
+  const dt = Math.min(0.05, (ts - lastTs) / 1000);
+  lastTs = ts;
+  if (playing) {
+    simT = advanceSpecT(simT, dt * speed);
+    if (simT >= 2.0) {
+      if (looping) simT = simT % 2.0;
+      else { simT = 2.0; playing = false; btnPlay.textContent = '播放'; btnPlay.classList.remove('active'); }
+    }
+    renderFrame(simT);
+  }
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+
+/* ---------- Controls ---------- */
+const btnPlay = document.getElementById('btnPlay');
+const btnLoop = document.getElementById('btnLoop');
+btnPlay.onclick = () => {
+  playing = !playing;
+  if (playing && simT >= 1.99) simT = 0;
+  btnPlay.textContent = playing ? '暂停' : '播放';
+  btnPlay.classList.toggle('active', playing);
+};
+document.getElementById('btnOnce').onclick = () => {
+  looping = false; btnLoop.classList.remove('active');
+  simT = 0; playing = true; btnPlay.textContent = '暂停'; btnPlay.classList.add('active');
+};
+btnLoop.onclick = () => {
+  looping = !looping; btnLoop.classList.toggle('active', looping);
+};
+scrub.oninput = () => {
+  playing = false; btnPlay.textContent = '播放'; btnPlay.classList.remove('active');
+  simT = parseFloat(scrub.value);
+  renderFrame(simT);
+};
+document.querySelectorAll('[data-jump]').forEach(b => {
+  b.onclick = () => {
+    playing = false; btnPlay.textContent = '播放'; btnPlay.classList.remove('active');
+    simT = parseFloat(b.dataset.jump);
+    renderFrame(simT);
+  };
+});
+document.querySelectorAll('.dur').forEach(b => {
+  b.onclick = () => {
+    timingMode = b.dataset.mode;
+    document.querySelectorAll('.dur').forEach(x => x.classList.remove('active'));
+    b.classList.add('active');
+    renderFrame(simT);
+  };
+});
+document.querySelectorAll('.spd').forEach(b => {
+  b.onclick = () => {
+    speed = parseFloat(b.dataset.spd);
+    document.querySelectorAll('.spd').forEach(x => x.classList.remove('active'));
+    b.classList.add('active');
+  };
+});
+document.getElementById('bgDark').onclick = function() {
+  studio = false; this.classList.add('active'); document.getElementById('bgStudio').classList.remove('active');
+  renderFrame(simT);
+};
+document.getElementById('bgStudio').onclick = function() {
+  studio = true; this.classList.add('active'); document.getElementById('bgDark').classList.remove('active');
+  renderFrame(simT);
+};
+for (let i = 1; i <= 8; i++) {
+  document.getElementById('L' + i).onchange = function() { L[i] = this.checked; renderFrame(simT); };
+}
+
+/* Orbit camera */
+let dragging = false, lx = 0, ly = 0;
+canvas.onmousedown = e => { dragging = true; lx = e.clientX; ly = e.clientY; };
+window.onmouseup = () => { dragging = false; };
+window.onmousemove = e => {
+  if (!dragging) return;
+  camYaw += (e.clientX - lx) * 0.008;
+  camPitch = clamp(camPitch + (e.clientY - ly) * 0.008, 0.12, 1.48);
+  lx = e.clientX; ly = e.clientY;
+  renderFrame(simT);
+};
+canvas.onwheel = e => {
+  e.preventDefault();
+  camDist = clamp(camDist + e.deltaY * 0.004, 3.0, 12.0);
+  renderFrame(simT);
+};
+</script>
+</body>
+</html>

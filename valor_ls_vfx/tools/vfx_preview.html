@@ -1,0 +1,570 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 0;
+    font-family: var(--font-sans, system-ui, -apple-system, sans-serif);
+    color: var(--foreground);
+  }
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    width: 100%;
+  }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius, 10px);
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .card.wide {
+    grid-column: 1 / -1;
+  }
+  .head {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 8px;
+  }
+  .title {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--foreground);
+  }
+  .tag {
+    font-size: 11px;
+    color: var(--muted-foreground);
+    font-family: var(--font-mono, monospace);
+  }
+  canvas {
+    width: 100%;
+    display: block;
+    border-radius: 8px;
+    background: #070b12;
+  }
+  .desc {
+    font-size: 11.5px;
+    line-height: 1.45;
+    color: var(--muted-foreground);
+  }
+  @media (max-width: 520px) {
+    .grid { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+<div class="grid">
+  <div class="card wide">
+    <div class="head">
+      <div class="title">1. 勇气爆发瞬间（去灰尘 4 层）</div>
+      <div class="tag">0.52s · 0→1 边沿触发</div>
+    </div>
+    <canvas id="c1" width="680" height="230"></canvas>
+    <div class="desc">中心青白菲涅尔引力球 + 极坐标等高线冲击环 + 双层错位膨胀球壳与能量弧 + 36 条径向光针 + SDR 软光晕。</div>
+  </div>
+
+  <div class="card">
+    <div class="head">
+      <div class="title">2. 勇气常驻红裙三角晶格</div>
+      <div class="tag">EF2 Cloth · XPBD 随动</div>
+    </div>
+    <canvas id="c2" width="330" height="210"></canvas>
+    <div class="desc">红裙下摆程序化等边三角晶格，底端金黄 → 中段暖橘红，进入勇气渐入、退出熄灭。</div>
+  </div>
+
+  <div class="card">
+    <div class="head">
+      <div class="title">3. 勇气态斩击月牙刀光</div>
+      <div class="tag">144fps Catmull-Rom + 光针</div>
+    </div>
+    <canvas id="c3" width="330" height="210"></canvas>
+    <div class="desc">普通态保留原刀光；勇气态切为外冰白内薄荷青月牙弧带，高速挥砍附带径向短光针。</div>
+  </div>
+
+  <div class="card">
+    <div class="head">
+      <div class="title">4. 勇气态武器薄荷青光</div>
+      <div class="tag">spirit_level==4 · #5CF2E8</div>
+    </div>
+    <canvas id="c4" width="330" height="200"></canvas>
+    <div class="desc">沿右手武器骨骼生成正交十字流光鞘与光尘粒子，将原版深蓝刃转为洁尔佩塔薄荷青。</div>
+  </div>
+
+  <div class="card">
+    <div class="head">
+      <div class="title">5. GP 成功周身旋转飘带</div>
+      <div class="tag">1.15s · 仅 0x6C/0x6D 派生</div>
+    </div>
+    <canvas id="c5" width="330" height="200"></canvas>
+    <div class="desc">保留原版 GP 特效，人物周身叠加 3 条不同倾角、相位错开的青白丝滑飘带，渐入渐出。</div>
+  </div>
+
+  <div class="card">
+    <div class="head">
+      <div class="title">6. 长按 Y 纳刀继续简化版</div>
+      <div class="tag">0x115 / 0x122 · 不挡视线</div>
+    </div>
+    <canvas id="c6" width="330" height="200"></canvas>
+    <div class="desc">轻盈双青白上升螺旋带 + 脚下柔和等高线漩涡，保留战斗清晰度。</div>
+  </div>
+
+  <div class="card">
+    <div class="head">
+      <div class="title">7. 攻击 / 受击青色等高线扫光</div>
+      <div class="tag">0.38s · EF2 角色全身</div>
+    </div>
+    <canvas id="c7" width="330" height="200"></canvas>
+    <div class="desc">攻击命中或玩家受击时，角色身体自下而上短暂闪过一圈薄荷青等高线波纹与轮廓光。</div>
+  </div>
+</div>
+
+<script>
+const CYAN = '#5CF2E8';
+const ICE  = '#E0FFFC';
+
+function bg(ctx, w, h) {
+  const g = ctx.createRadialGradient(w * 0.5, h * 0.55, 8, w * 0.5, h * 0.55, Math.max(w, h) * 0.72);
+  g.addColorStop(0, '#102030');
+  g.addColorStop(0.55, '#09111b');
+  g.addColorStop(1, '#05080f');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, w, h);
+  // Subtle perspective ground grid
+  ctx.save();
+  ctx.strokeStyle = 'rgba(92,242,232,0.06)';
+  ctx.lineWidth = 1;
+  const gy = h * 0.80;
+  for (let i = -6; i <= 6; i++) {
+    ctx.beginPath();
+    ctx.moveTo(w * 0.5 + i * 26, gy);
+    ctx.lineTo(w * 0.5 + i * 74, h);
+    ctx.stroke();
+  }
+  for (let r = 0; r < 4; r++) {
+    const y = gy + r * r * 5.2;
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.lineTo(w, y);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function drawSilhouette(ctx, cx, baseY, scale) {
+  ctx.save();
+  ctx.translate(cx, baseY);
+  ctx.scale(scale, scale);
+  ctx.fillStyle = '#18212e';
+  ctx.strokeStyle = 'rgba(180,215,235,0.22)';
+  ctx.lineWidth = 1.2;
+  // Head
+  ctx.beginPath(); ctx.arc(0, -112, 10, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  // Torso + Coat
+  ctx.beginPath();
+  ctx.moveTo(-11, -98); ctx.lineTo(11, -98);
+  ctx.lineTo(16, -64); ctx.lineTo(28, -22);
+  ctx.lineTo(14, -26); ctx.lineTo(6, -16);
+  ctx.lineTo(-6, -24); ctx.lineTo(-26, -18);
+  ctx.lineTo(-16, -64); ctx.closePath();
+  ctx.fill(); ctx.stroke();
+  // Legs
+  ctx.beginPath();
+  ctx.moveTo(-9, -22); ctx.lineTo(-12, 0); ctx.lineTo(-5, 0); ctx.lineTo(-3, -22);
+  ctx.moveTo(9, -22); ctx.lineTo(12, 0); ctx.lineTo(5, 0); ctx.lineTo(3, -22);
+  ctx.fill();
+  ctx.restore();
+}
+
+/* 1. Valor Burst (4 layers, zero dust) */
+(function draw1() {
+  const c = document.getElementById('c1'), ctx = c.getContext('2d');
+  const w = c.width, h = c.height;
+  bg(ctx, w, h);
+  const cx = w * 0.5, cy = h * 0.52;
+
+  // Ground polar SDF contour shockwave
+  ctx.save();
+  ctx.translate(cx, h * 0.72);
+  ctx.scale(1, 0.34);
+  for (let i = 1; i <= 7; i++) {
+    const r = 34 + i * 26;
+    ctx.beginPath();
+    ctx.arc(0, 0, r, 0, Math.PI * 2);
+    ctx.strokeStyle = i === 6 ? 'rgba(224,255,252,0.88)' : `rgba(92,242,232,${0.48 - i * 0.055})`;
+    ctx.lineWidth = i === 6 ? 3.2 : 1.3;
+    ctx.stroke();
+  }
+  ctx.restore();
+
+  // SDR Soft Halo (Additive glow)
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  const halo = ctx.createRadialGradient(cx, cy, 4, cx, cy, 130);
+  halo.addColorStop(0, 'rgba(224,255,252,0.75)');
+  halo.addColorStop(0.28, 'rgba(92,242,232,0.42)');
+  halo.addColorStop(0.65, 'rgba(52,190,210,0.12)');
+  halo.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = halo;
+  ctx.beginPath(); ctx.arc(cx, cy, 130, 0, Math.PI * 2); ctx.fill();
+
+  // Double-rim expanding gravity sphere shell
+  const R = 84;
+  const shell = ctx.createRadialGradient(cx, cy, R * 0.45, cx, cy, R);
+  shell.addColorStop(0, 'rgba(92,242,232,0.04)');
+  shell.addColorStop(0.75, 'rgba(92,242,232,0.22)');
+  shell.addColorStop(0.92, 'rgba(224,255,252,0.72)');
+  shell.addColorStop(1, 'rgba(92,242,232,0)');
+  ctx.fillStyle = shell;
+  ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI * 2); ctx.fill();
+
+  // Double offset outer rims
+  ctx.strokeStyle = 'rgba(224,255,252,0.82)'; ctx.lineWidth = 2.0;
+  ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI * 2); ctx.stroke();
+  ctx.strokeStyle = 'rgba(92,242,232,0.52)'; ctx.lineWidth = 1.4;
+  ctx.beginPath(); ctx.arc(cx, cy, R * 0.87, 0, Math.PI * 2); ctx.stroke();
+
+  // Swirling FBM energy arc wrapping sphere
+  for (let k = 0; k < 2; k++) {
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(k === 0 ? -0.35 : 0.48);
+    ctx.scale(1, 0.42);
+    ctx.beginPath();
+    ctx.arc(0, 0, R * 0.96, 0.2, Math.PI * 1.45);
+    ctx.strokeStyle = k === 0 ? 'rgba(92,242,232,0.85)' : 'rgba(224,255,252,0.65)';
+    ctx.lineWidth = k === 0 ? 7.5 : 3.5;
+    ctx.lineCap = 'round';
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // Core Fresnel bright sphere
+  const core = ctx.createRadialGradient(cx, cy, 2, cx, cy, 32);
+  core.addColorStop(0, '#FFFFFF');
+  core.addColorStop(0.55, 'rgba(224,255,252,0.85)');
+  core.addColorStop(1, 'rgba(92,242,232,0)');
+  ctx.fillStyle = core;
+  ctx.beginPath(); ctx.arc(cx, cy, 32, 0, Math.PI * 2); ctx.fill();
+
+  // 36 radial high-speed needle sparks
+  for (let i = 0; i < 36; i++) {
+    const a = i * 2.399963;
+    const seed = ((i * 17) % 37) / 37;
+    const r0 = 52 + seed * 70;
+    const len = 26 + seed * 42;
+    const x0 = cx + Math.cos(a) * r0, y0 = cy + Math.sin(a) * r0 * 0.68;
+    const x1 = cx + Math.cos(a) * (r0 + len), y1 = cy + Math.sin(a) * (r0 + len) * 0.68;
+    const lg = ctx.createLinearGradient(x0, y0, x1, y1);
+    lg.addColorStop(0, 'rgba(92,242,232,0)');
+    lg.addColorStop(0.45, 'rgba(224,255,252,0.95)');
+    lg.addColorStop(1, 'rgba(92,242,232,0)');
+    ctx.strokeStyle = lg;
+    ctx.lineWidth = 1.4 + seed * 1.6;
+    ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
+  }
+  ctx.restore();
+})();
+
+/* 2. Skirt Golden-Orange Triangular Lattice */
+(function draw2() {
+  const c = document.getElementById('c2'), ctx = c.getContext('2d');
+  const w = c.width, h = c.height;
+  bg(ctx, w, h);
+
+  // Stylized Gilberta red coat skirt hem polygon
+  const poly = [
+    [w*0.30, h*0.16], [w*0.70, h*0.16],
+    [w*0.84, h*0.78], [w*0.64, h*0.70],
+    [w*0.50, h*0.88], [w*0.34, h*0.72],
+    [w*0.16, h*0.82]
+  ];
+  ctx.save();
+  ctx.beginPath();
+  poly.forEach((p, idx) => idx ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]));
+  ctx.closePath();
+  const baseGrad = ctx.createLinearGradient(0, h*0.16, 0, h*0.88);
+  baseGrad.addColorStop(0, '#4f1218');
+  baseGrad.addColorStop(0.55, '#7e1a21');
+  baseGrad.addColorStop(1, '#9e2620');
+  ctx.fillStyle = baseGrad;
+  ctx.fill();
+  ctx.clip();
+
+  // Equilateral triangular lattice matching eval_valor_skirt_lattice
+  const s = 18;
+  const dy = s * Math.sqrt(3) / 2;
+  ctx.globalCompositeOperation = 'lighter';
+  for (let row = 0; row < 12; row++) {
+    for (let col = -1; col < 20; col++) {
+      const x = col * s + (row % 2 ? s * 0.5 : 0);
+      const y = h * 0.24 + row * dy;
+      const t = Math.max(0, Math.min(1, (y - h * 0.34) / (h * 0.54)));
+      if (t <= 0.02) continue;
+      for (let up = 0; up < 2; up++) {
+        const hash = Math.abs(Math.sin((col * 127.1 + row * 311.7 + up * 19.3)) * 43758.5453) % 1;
+        const p0 = up === 0 ? [x, y] : [x + s, y];
+        const p1 = up === 0 ? [x + s, y] : [x + s * 0.5, y + dy];
+        const p2 = up === 0 ? [x + s * 0.5, y + dy] : [x + s * 1.5, y + dy];
+        const rC = 255;
+        const gC = Math.round(92 + 135 * Math.pow(t, 1.25));
+        const bC = Math.round(32 + 45 * Math.pow(t, 1.5));
+        ctx.beginPath();
+        ctx.moveTo(p0[0], p0[1]); ctx.lineTo(p1[0], p1[1]); ctx.lineTo(p2[0], p2[1]);
+        ctx.closePath();
+        ctx.fillStyle = `rgba(${rC},${gC},${bC},${(0.18 + 0.52 * hash) * t})`;
+        ctx.fill();
+        ctx.strokeStyle = `rgba(255,244,185,${0.72 * t})`;
+        ctx.lineWidth = 1.05;
+        ctx.stroke();
+      }
+    }
+  }
+  ctx.restore();
+  // Coat outline
+  ctx.strokeStyle = 'rgba(255,210,130,0.45)';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  poly.forEach((p, idx) => idx ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]));
+  ctx.closePath();
+  ctx.stroke();
+})();
+
+/* 3. Valor Crescent Slash Ribbon + Sparks */
+(function draw3() {
+  const c = document.getElementById('c3'), ctx = c.getContext('2d');
+  const w = c.width, h = c.height;
+  bg(ctx, w, h);
+  const cx = w * 0.44, cy = h * 0.62;
+
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  // Crescent arc body (inner mint cyan -> outer ice white)
+  const steps = 40;
+  for (let i = 0; i < steps; i++) {
+    const u0 = i / steps, u1 = (i + 1) / steps;
+    const a0 = -2.35 + u0 * 2.55, a1 = -2.35 + u1 * 2.55;
+    const ro = 112, ri = 48 + (1 - u0) * 44;
+    const fade = Math.sin(u0 * Math.PI) * (0.25 + 0.75 * u0);
+    ctx.beginPath();
+    ctx.arc(cx, cy, ro, a0, a1);
+    ctx.arc(cx, cy, ri, a1, a0, true);
+    ctx.closePath();
+    const rg = ctx.createRadialGradient(cx, cy, ri, cx, cy, ro);
+    rg.addColorStop(0, 'rgba(92,242,232,0)');
+    rg.addColorStop(0.55, `rgba(92,242,232,${0.55 * fade})`);
+    rg.addColorStop(0.88, `rgba(224,255,252,${0.92 * fade})`);
+    rg.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = rg;
+    ctx.fill();
+  }
+  // Leading crisp white edge
+  ctx.beginPath();
+  ctx.arc(cx, cy, 108, -1.7, 0.16);
+  ctx.strokeStyle = 'rgba(255,255,255,0.95)';
+  ctx.lineWidth = 3.2;
+  ctx.lineCap = 'round';
+  ctx.stroke();
+
+  // Leading-edge needle sparks
+  const tx = cx + Math.cos(0.16) * 108, ty = cy + Math.sin(0.16) * 108;
+  for (let i = 0; i < 12; i++) {
+    const ang = 1.15 + (i - 6) * 0.14;
+    const d0 = 4 + (i % 4) * 9, len = 14 + ((i * 7) % 13) * 1.8;
+    ctx.strokeStyle = i % 2 ? ICE : CYAN;
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(tx + Math.cos(ang) * d0, ty + Math.sin(ang) * d0);
+    ctx.lineTo(tx + Math.cos(ang) * (d0 + len), ty + Math.sin(ang) * (d0 + len));
+    ctx.stroke();
+  }
+  ctx.restore();
+})();
+
+/* 4. Valor Blade Mint-Cyan Aura */
+(function draw4() {
+  const c = document.getElementById('c4'), ctx = c.getContext('2d');
+  const w = c.width, h = c.height;
+  bg(ctx, w, h);
+
+  ctx.save();
+  ctx.translate(w * 0.5, h * 0.54);
+  ctx.rotate(-0.42);
+  // Dark steel katana blade
+  ctx.fillStyle = '#253142';
+  ctx.beginPath();
+  ctx.moveTo(-120, -2.5); ctx.lineTo(118, -3.5); ctx.lineTo(132, 0); ctx.lineTo(116, 3.2); ctx.lineTo(-120, 3);
+  ctx.closePath(); ctx.fill();
+  // Tsuba + hilt
+  ctx.fillStyle = '#536275'; ctx.fillRect(-124, -10, 5, 20);
+  ctx.fillStyle = '#1b2230'; ctx.fillRect(-158, -3.5, 34, 7);
+
+  // Flowing mint-cyan aura sheath (#5CF2E8)
+  ctx.globalCompositeOperation = 'lighter';
+  const aura = ctx.createLinearGradient(-115, 0, 132, 0);
+  aura.addColorStop(0, 'rgba(92,242,232,0)');
+  aura.addColorStop(0.2, 'rgba(92,242,232,0.55)');
+  aura.addColorStop(0.75, 'rgba(224,255,252,0.85)');
+  aura.addColorStop(1, 'rgba(92,242,232,0)');
+  ctx.strokeStyle = aura;
+  ctx.lineWidth = 16;
+  ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(-110, 0); ctx.lineTo(126, 0); ctx.stroke();
+
+  // Inner bright flow wisps
+  for (let k = -1; k <= 1; k++) {
+    ctx.beginPath();
+    for (let x = -110; x <= 125; x += 6) {
+      const y = Math.sin(x * 0.065 + k * 2.1) * (6.5 + 2.5 * Math.abs(k));
+      x === -110 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+    }
+    ctx.strokeStyle = k === 0 ? 'rgba(224,255,252,0.92)' : 'rgba(92,242,232,0.62)';
+    ctx.lineWidth = k === 0 ? 2.4 : 1.6;
+    ctx.stroke();
+  }
+  // Floating cyan motes
+  for (let i = 0; i < 18; i++) {
+    const mx = -95 + ((i * 37) % 210);
+    const my = (((i * 29) % 34) - 17);
+    ctx.fillStyle = i % 3 === 0 ? ICE : CYAN;
+    ctx.beginPath(); ctx.arc(mx, my, 1.2 + (i % 3) * 0.7, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.restore();
+})();
+
+/* 5. GP Success Orbiting Ribbons */
+(function draw5() {
+  const c = document.getElementById('c5'), ctx = c.getContext('2d');
+  const w = c.width, h = c.height;
+  bg(ctx, w, h);
+  drawSilhouette(ctx, w * 0.5, h * 0.88, 1.05);
+
+  const cx = w * 0.5, cy = h * 0.50;
+  const tilts = [-0.52, 0.16, 0.62];
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  tilts.forEach((tilt, idx) => {
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(tilt);
+    ctx.scale(1, 0.34);
+    const r = 82 + idx * 8;
+    // Soft translucent ribbon body
+    ctx.beginPath();
+    ctx.arc(0, 0, r, idx * 1.1, idx * 1.1 + Math.PI * 1.38);
+    ctx.strokeStyle = 'rgba(92,242,232,0.45)';
+    ctx.lineWidth = 14;
+    ctx.lineCap = 'round';
+    ctx.stroke();
+    // Bright ice-white silk core line
+    ctx.beginPath();
+    ctx.arc(0, 0, r, idx * 1.1 + 0.12, idx * 1.1 + Math.PI * 1.26);
+    ctx.strokeStyle = 'rgba(224,255,252,0.92)';
+    ctx.lineWidth = 3.2;
+    ctx.stroke();
+    ctx.restore();
+  });
+  ctx.restore();
+})();
+
+/* 6. Hold-Y Brave Sheath Simplified Twin Spiral + Vortex */
+(function draw6() {
+  const c = document.getElementById('c6'), ctx = c.getContext('2d');
+  const w = c.width, h = c.height;
+  bg(ctx, w, h);
+  const cx = w * 0.5, baseY = h * 0.88;
+
+  // Soft ground contour vortex
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.translate(cx, baseY - 2);
+  ctx.scale(1, 0.30);
+  for (let i = 1; i <= 4; i++) {
+    ctx.beginPath();
+    ctx.arc(0, 0, 26 + i * 18, i * 0.6, i * 0.6 + Math.PI * 1.65);
+    ctx.strokeStyle = `rgba(92,242,232,${0.50 - i * 0.09})`;
+    ctx.lineWidth = 2.0;
+    ctx.stroke();
+  }
+  ctx.restore();
+
+  drawSilhouette(ctx, cx, baseY, 1.05);
+
+  // Twin ascending cyan-white helical bands
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  for (let s = 0; s < 2; s++) {
+    ctx.beginPath();
+    for (let i = 0; i <= 50; i++) {
+      const u = i / 50;
+      const a = u * Math.PI * 2.5 + s * Math.PI;
+      const rad = 64 - u * 18;
+      const px = cx + Math.cos(a) * rad;
+      const py = baseY - 8 - u * 128 + Math.sin(a) * 10;
+      i === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py);
+    }
+    ctx.strokeStyle = 'rgba(92,242,232,0.42)';
+    ctx.lineWidth = 7.5;
+    ctx.lineCap = 'round';
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(224,255,252,0.85)';
+    ctx.lineWidth = 2.0;
+    ctx.stroke();
+  }
+  ctx.restore();
+})();
+
+/* 7. Attack Hit / Damage Taken Cyan Body Contour Scan */
+(function draw7() {
+  const c = document.getElementById('c7'), ctx = c.getContext('2d');
+  const w = c.width, h = c.height;
+  bg(ctx, w, h);
+  const cx = w * 0.5, baseY = h * 0.88;
+  drawSilhouette(ctx, cx, baseY, 1.15);
+
+  // Clip to silhouette region and paint sweeping cyan contour rings + Fresnel rim
+  ctx.save();
+  ctx.translate(cx, baseY);
+  ctx.scale(1.15, 1.15);
+  ctx.globalCompositeOperation = 'lighter';
+
+  // Glowing rim outline
+  ctx.strokeStyle = 'rgba(92,242,232,0.92)';
+  ctx.lineWidth = 2.4;
+  ctx.shadowColor = CYAN;
+  ctx.shadowBlur = 10;
+  ctx.beginPath(); ctx.arc(0, -112, 10, 0, Math.PI * 2); ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(-11, -98); ctx.lineTo(11, -98);
+  ctx.lineTo(16, -64); ctx.lineTo(28, -22);
+  ctx.lineTo(14, -26); ctx.lineTo(6, -16);
+  ctx.lineTo(-6, -24); ctx.lineTo(-26, -18);
+  ctx.lineTo(-16, -64); ctx.closePath();
+  ctx.stroke();
+
+  // Sweeping topographic contour lines across torso
+  const scanY = -68;
+  for (let y = -118; y <= -8; y += 7) {
+    const d = (y - scanY) * 0.055;
+    const band = Math.exp(-(d * d));
+    if (band < 0.08) continue;
+    const hw = y < -98 ? 10 : (y < -64 ? 14 : 24);
+    ctx.strokeStyle = band > 0.6 ? `rgba(224,255,252,${band})` : `rgba(92,242,232,${band * 0.85})`;
+    ctx.lineWidth = band > 0.6 ? 2.2 : 1.2;
+    ctx.beginPath();
+    ctx.moveTo(-hw, y);
+    ctx.quadraticCurveTo(0, y + 3, hw, y);
+    ctx.stroke();
+  }
+  ctx.restore();
+})();
+</script>
+</body>
+</html>
