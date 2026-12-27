@@ -220,8 +220,9 @@ typedef struct CmdBindState {
 #define MAX_PASS_PIPES 32
 #define MAX_CMD_STATES 256
 #define MAX_MESH_INDICES 4096
-static uint16_t weapon_start[MAX_MESH_INDICES+1];
-static uint64_t weapon_mask[MAX_MESH_INDICES+1];
+#define MAX_WEAPON_INDICES 32768
+static uint16_t weapon_start[MAX_WEAPON_INDICES+1];
+static uint64_t weapon_mask[MAX_WEAPON_INDICES+1];
 
 static uint16_t g_mesh_start[MAX_MESH_INDICES + 1];
 static uint64_t g_stride_mask[MAX_MESH_INDICES + 1], g_body_mask[MAX_MESH_INDICES + 1];
@@ -332,7 +333,10 @@ static void sync_valor_nro_bridge(bool force_off) {
             if (g_valor_params.fx_body_contour_enabled)  want |= (1U << 3);
         }
         if (g_voice_params.enabled) {
-            want |= (1U << 4); /* GILBERTA_VFX_FLAG_MUTE_VANILLA_VO */
+            GilbertaVoiceTelemetry vo;
+            gilberta_voice_get_telemetry(&vo);
+            if (vo.initialized && vo.audio_device_ok && vo.loaded_clips)
+                want |= (1U << 5); /* Mute local vanilla cues while waveOut is available. */
         }
     }
     g_telemetry.valor_nro_bridge_flags = want;
@@ -571,7 +575,7 @@ static const uint8_t *mapped_range(VkBuffer buf, VkDeviceSize offset, VkDeviceSi
 typedef struct IndexUpload {
     void *dest;
     size_t bytes;
-    uint16_t ids[MAX_MESH_INDICES+2];
+    uint16_t ids[MAX_WEAPON_INDICES+2];
 } IndexUpload;
 static _Thread_local IndexUpload s_upload;
 
@@ -584,7 +588,9 @@ static bool is_native_ctc_index_count(uint32_t count) {
 
 static void *copy_indices(void *dest, const void *src, size_t size) {
     s_upload.dest = NULL;
-    if (size >= 6 && size <= sizeof(s_upload.ids) && (g_mesh_start[(size-4)/2] || weapon_start[(size-4)/2])) {
+    if (size >= 6 && size <= sizeof(s_upload.ids) &&
+        (((size-4)/2 <= MAX_MESH_INDICES && g_mesh_start[(size-4)/2]) ||
+         ((size-4)/2 <= MAX_WEAPON_INDICES && weapon_start[(size-4)/2]))) {
         memcpy(s_upload.ids, src, size);
         s_upload.dest = dest;
         s_upload.bytes = size;
@@ -2745,16 +2751,28 @@ typedef struct SkinSource {
     uint32_t x, y;
 } SkinSource;
 
+static const char *g_last_skin_src_err = "ok";
+static void set_skin_src_err(const char *err) { g_last_skin_src_err = err; }
+
 static bool skin_source(const CmdBindState *st, SkinSource *src) {
     const DescRecord *d = desc_record(st->sets[0], false);
-    if (!d || !d->cb3.buffer || d->cb3.range < 12 || !d->cb4.buffer || d->cb4.range < 64) return false;
+    if (!d || !d->cb3.buffer || d->cb3.range < 12 || !d->cb4.buffer || d->cb4.range < 64) {
+        set_skin_src_err("src:desc");
+        return false;
+    }
     const ViewRecord *v = view_record(d->palette, false);
     const Atlas *a = v ? atlas_record(v->image, false) : NULL;
-    if (!a || a->format != v->format || !a->src || a->frame != g_host_frame_ct()) return false;
+    if (!a) { set_skin_src_err("src:atlas"); return false; }
+    if (a->format != v->format) { set_skin_src_err("src:vfmt"); return false; }
+    if (!a->src) { set_skin_src_err("src:nosrc"); return false; }
+    if (a->frame != g_host_frame_ct()) { set_skin_src_err("src:stale"); return false; }
     const float *cb = constants(&d->cb3, 12);
     const float *vp = constants(&d->cb4, 64);
     if (!cb || !vp || !(fabsf(cb[0]*a->width - 3.0f) < 0.001f) ||
-        !(cb[1] >= 0 && cb[1] < 1 && cb[2] >= 0 && cb[2] < 1)) return false;
+        !(cb[1] >= 0 && cb[1] < 1 && cb[2] >= 0 && cb[2] < 1)) {
+        set_skin_src_err("src:cb");
+        return false;
+    }
     uint32_t x = (uint32_t)(cb[1] * a->width), y = (uint32_t)(cb[2] * a->height);
     if (!atlas_contains(a,x,y)) {
         unsigned j=0;
@@ -2765,8 +2783,9 @@ static bool skin_source(const CmdBindState *st, SkinSource *src) {
                 break;
             }
         }
-        if (j==ARRAY_LEN(g_regions)) return false;
+        if (j==ARRAY_LEN(g_regions)) { set_skin_src_err("src:reg"); return false; }
     }
+    set_skin_src_err("ok");
     *src = (SkinSource){ a, vp, d->palette, x-a->x, y-a->y };
     return true;
 }
@@ -4914,7 +4933,22 @@ static void capture_weapon(CmdBindState *st,const PipelineMeta *meta,const SkinS
          * not every unrelated draw with the same count and stride. */
         const Atlas *a=src?src->atlas:NULL;
         if (!a || (a->format!=VK_FORMAT_R32G32B32A32_SFLOAT && a->format!=VK_FORMAT_R16G16B16A16_SFLOAT)) {
-            weapon_reject("source");
+            const char *why = !a ? g_last_skin_src_err : "src:wfmt";
+            const WeaponRig *wr = &weapon_rigs[s->rig];
+            if (wr->blade || count >= 100) {
+                weapon_reject(why);
+                static uint32_t s_log_n = 0;
+                static uint32_t s_last_hash = 0;
+                static const char *s_last_why = NULL;
+                if (s_log_n < 16 && (hash != s_last_hash || why != s_last_why) && g_host_log) {
+                    s_last_hash = hash;
+                    s_last_why = why;
+                    ++s_log_n;
+                    g_host_log("[GilbertaEndfield] weapon reject %s: cnt=%u stride=%u base=%u hash=0x%08x rig=%u sheath=%u blade=%u fmt=%u",
+                               why, count, meta->stride, base, hash, (unsigned)s->rig,
+                               (unsigned)wr->sheath, (unsigned)wr->blade, a ? (unsigned)a->format : 0U);
+                }
+            }
             return;
         }
         if (a->frame!=g_host_frame_ct() || st->weapon_count>=ARRAY_LEN(st->weapons)) {
@@ -5187,7 +5221,8 @@ static void hk_vkCmdDrawIndexed(VkCommandBuffer cmd, uint32_t index_count, uint3
                                 uint32_t first_index, int32_t vertex_offset, uint32_t first_instance) {
     if (instance_count != 1) goto forward;
     bool native_ctc = is_native_ctc_index_count(index_count);
-    if (!native_ctc && (index_count > MAX_MESH_INDICES || (!g_mesh_start[index_count] && !weapon_start[index_count]))) goto forward;
+    bool weapon_cand = index_count <= MAX_WEAPON_INDICES && weapon_start[index_count];
+    if (!native_ctc && !weapon_cand && (index_count > MAX_MESH_INDICES || !g_mesh_start[index_count])) goto forward;
     CmdBindState *st = get_cmd_state(cmd);
     if (!st || st->bound_ib_type != VK_INDEX_TYPE_UINT16 ||
         !st->active_rp || !st->set_count || !st->bound_ib || !g_params.enabled ||
@@ -5196,7 +5231,7 @@ static void hk_vkCmdDrawIndexed(VkCommandBuffer cmd, uint32_t index_count, uint3
     bool armor = index_count <= MAX_MESH_INDICES && st->is_3d_depth_pass &&
         (!g_params.wardrobe_strict_native_ctc || st->injected_in_pass) &&
         (st->stride_bit & (st->injected_in_pass ? g_stride_mask : g_body_mask)[index_count]);
-    bool weapon = index_count <= MAX_MESH_INDICES && (st->stride_bit & weapon_mask[index_count]) &&
+    bool weapon = weapon_cand && (st->stride_bit & weapon_mask[index_count]) &&
         g_params.remap_weapon_sockets &&
         g_params.render_mode==GILBERTA_MODE_POC_MANNEQUIN && (!st->injected_in_pass || st->snap);
     if (!ctc_armor && !armor && !weapon) goto forward;

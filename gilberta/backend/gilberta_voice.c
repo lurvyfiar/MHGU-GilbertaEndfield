@@ -170,7 +170,6 @@ static uint32_t         g_rng_state         = 0x9E3779B9u;
 static int              g_last_clip_in_cat[GILB_VO_CAT_COUNT];
 static double           g_cat_last_time[GILB_VO_CAT_COUNT];
 static double           g_global_last_time  = -100.0;
-static double           g_state_trigger_sec = -100.0;
 
 /* Edge tracking from ValorLsRawState */
 static bool             g_have_prev_raw     = false;
@@ -181,9 +180,6 @@ static bool             g_prev_valor_active = false;
 static int32_t          g_prev_valor_gauge  = 0;
 static int16_t          g_prev_hp_cur       = 0;
 static int16_t          g_prev_hp_max       = 0;
-static double           g_last_hurt_sec     = -100.0;
-static double           g_last_slash_sec    = -100.0;
-static int              g_combo_step        = 0;
 
 /* Config persistence debounce */
 static bool             g_cfg_dirty         = false;
@@ -797,8 +793,6 @@ void gilberta_voice_update(const GilbertaVoiceParams *p,
                            bool skin_active,
                            const struct ValorLsRawState *raw,
                            double now_sec) {
-    (void)skin_active;
-    (void)raw;
     if (!g_vo_lock_init || !g_vo_inited || !p) return;
 
     EnterCriticalSection(&g_vo_lock);
@@ -808,9 +802,61 @@ void gilberta_voice_update(const GilbertaVoiceParams *p,
         gilberta_voice_save_config(p);
     }
 
-    /* Native 01.arc (Female Voice 1) + NRO cue remap now handle all combat voices.
-     * External winmm waveOut combat playback is disabled to prevent double-voice. */
-    g_have_prev_raw = false;
+    if (!skin_active || !p->enabled || !raw || !raw->valid) {
+        g_have_prev_raw = false;
+        if ((!skin_active || !p->enabled) && g_playing_clip_id >= 0) {
+            stop_waveout_locked();
+            g_playing_clip_id = -1;
+            g_playing_prio = 0;
+        }
+        LeaveCriticalSection(&g_vo_lock);
+        return;
+    }
+    if (!g_have_prev_raw || g_prev_player_obj != raw->player_obj) {
+        g_have_prev_raw = true;
+        g_prev_player_obj = raw->player_obj;
+        g_prev_group = raw->action_group;
+        g_prev_action = raw->action_id;
+        g_prev_valor_active = raw->valor_active;
+        g_prev_hp_cur = raw->hp_cur;
+        g_prev_hp_max = raw->hp_max;
+        g_prev_valor_gauge = raw->valor_gauge;
+        LeaveCriticalSection(&g_vo_lock);
+        return;
+    }
+    bool entered = raw->action_group != g_prev_group || raw->action_id != g_prev_action;
+    if (raw->hp_cur > 0 && raw->hp_cur < g_prev_hp_cur && raw->hp_max == g_prev_hp_max) {
+        try_trigger_locked(p, GILB_VO_HURT_LIGHT, 0, -1.0f, true, now_sec, "hp_loss");
+    } else if (p->valor_boost_enabled && raw->valor_active && !g_prev_valor_active) {
+        try_trigger_locked(p, GILB_VO_ART_VALOR, 0, -1.0f, true, now_sec, "valor_enter");
+    } else if (entered && raw->weapon_type == 7u && raw->action_group == VALOR_ACTION_GROUP_LS) {
+        GilbertaVoiceCategory cat = GILB_VO_SLASH;
+        if (raw->is_valor_longsword &&
+            (raw->action_id == 0x6CU || raw->action_id == 0x6DU)) {
+            cat = GILB_VO_GP;
+        } else if (raw->action_id == 0x36U ||
+                   (raw->action_id >= 0x37U && raw->action_id <= 0x39U) ||
+                   raw->action_id == 0x3CU || raw->action_id == 0x3DU ||
+                   raw->action_id == 0x5AU) {
+            cat = GILB_VO_ART_VALOR;
+        } else if (is_ls_heavy_action(raw->action_id)) {
+            cat = GILB_VO_HEAVY;
+        }
+        try_trigger_locked(p, cat, 0, -1.0f, false, now_sec, "ls_action");
+    } else if (entered && raw->is_valor_longsword &&
+               raw->action_group == VALOR_ACTION_GROUP_COMMON) {
+        if (raw->action_id == 0x116U)
+            try_trigger_locked(p, GILB_VO_VALOR_EVADE, 0, -1.0f, false, now_sec, "valor_evade");
+    }
+    if (p->low_hp_breath_enabled && raw->hp_max > 0 &&
+        100.0f * raw->hp_cur / raw->hp_max <= p->low_hp_threshold_pct)
+        try_trigger_locked(p, GILB_VO_BREATH, 0, -1.0f, false, now_sec, "low_hp");
+    g_prev_group = raw->action_group;
+    g_prev_action = raw->action_id;
+    g_prev_valor_active = raw->valor_active;
+    g_prev_hp_cur = raw->hp_cur;
+    g_prev_hp_max = raw->hp_max;
+    g_prev_valor_gauge = raw->valor_gauge;
     LeaveCriticalSection(&g_vo_lock);
 }
 
@@ -823,12 +869,16 @@ void gilberta_voice_on_vanilla_event(const GilbertaVoiceParams *p,
                                      const char *vanilla_path,
                                      uint32_t vanilla_dur_ms,
                                      double now_sec) {
-    (void)p;
-    (void)skin_active;
-    (void)raw;
-    (void)vanilla_path;
     (void)vanilla_dur_ms;
-    (void)now_sec;
+    if (!g_vo_lock_init || !g_vo_inited || !p || !p->enabled ||
+        !skin_active || !raw || !raw->valid || !vanilla_path) return;
+    EnterCriticalSection(&g_vo_lock);
+    ++g_vanilla_hits;
+    /* Longsword transitions are handled by update; use the guest cue for other weapons. */
+    if (p->all_weapons_fallback && raw->weapon_type != 7u &&
+        strcmp(vanilla_path, "local_vo") == 0)
+        try_trigger_locked(p, GILB_VO_SLASH, 0, -1.0f, false, now_sec, "local_vo");
+    LeaveCriticalSection(&g_vo_lock);
 }
 
 /* ============================================================================

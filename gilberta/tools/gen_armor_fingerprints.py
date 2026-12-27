@@ -54,7 +54,9 @@ def extract(data, part, *, weapon=False):
         # Six weapon meshes omit leading vertices. The draw hook hashes
         # relative to the minimum referenced index, including merged strips.
         base = min(ids, default=65535) if weapon else start
-        if not ids or base < start or min(ids) != base or base == 65535 or max(set(ids)-{65535}) != start+vc-1:
+        if not ids or base < start or min(ids) != base or base == 65535 or (
+            max(set(ids)-{65535}) >= start+vc if weapon else max(set(ids)-{65535}) != start+vc-1
+        ):
             raise ValueError(f"bad index bounds {part} mesh {j}")
         if vb + offset + (start+vc)*stride > ib:
             raise ValueError("invalid vertex bounds")

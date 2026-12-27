@@ -27,7 +27,7 @@
 #define GILBERTA_VFX_FLAG_HIDE_BURST      (1U << 1)
 #define GILBERTA_VFX_FLAG_HIDE_SHEATH     (1U << 2)
 #define GILBERTA_VFX_FLAG_HIDE_YBURST     (1U << 3)
-#define GILBERTA_VFX_FLAG_NATIVE_VO_REMAP (1U << 4)
+#define GILBERTA_VFX_FLAG_MUTE_LOCAL_VO   (1U << 5)
 
 typedef struct GilbertaVfxBridge {
     uint32_t          magic;
@@ -197,16 +197,20 @@ static void *hook_spawn_common_persist(void *player, uint32_t slot, uint32_t id,
 }
 
 /* ============================================================================
- * 3. Native Voice Cue Remapper (Sound Request = main_text + 0x00BF07C4)
- *    Replaces the old PLAY_SOURCE mute hack: all normal voices play natively
- *    from Gilberta's 01.arc (Female Voice 1), while Valor LS GP counter and
- *    LS Hunter Arts remap to dedicated GP/Art cues in 01.arc.
+ * 3. Local voice cue interception (BOTH cSoundManager request queues!)
+ *    - Queue 1: main_text + 0x00BF07C4 (recomp 0x00DF07C4)
+ *    - Queue 2: main_text + 0x00BF13B8 (recomp 0x00DF13B8) — used by uPlayer GP / Hunter Arts
+ *    Suppresses all local player voice cues while the host waveOut engine is active,
+ *    with a 1.5s anti-flicker grace window so brief off-screen / Hunter Art camera cuts
+ *    cannot momentarily drop GILBERTA_VFX_FLAG_MUTE_LOCAL_VO.
  * ============================================================================ */
 typedef uint32_t (*SoundRequestFn)(void *mgr, void *requester, uint32_t cue_id, uint32_t a3,
                                    uint32_t a4, uint32_t a5, uint32_t a6, uint32_t a7,
                                    uint32_t a8, uint32_t a9, uint32_t a10);
-static SoundRequestFn orig_sound_request = NULL;
-static uint32_t       g_gp_cue_toggle    = 0U;
+static SoundRequestFn orig_sound_request_q1 = NULL;
+static SoundRequestFn orig_sound_request_q2 = NULL;
+
+static volatile uint32_t g_vo_mute_grace_ms = 0U;
 
 static const void *get_local_player(void) {
     if (!g_text_base) return NULL;
@@ -218,45 +222,71 @@ static const void *get_local_player(void) {
     return rd_ptr(mgr, 0x1CU + 4U * idx);
 }
 
-__attribute__((noinline))
-static uint32_t hook_sound_request(void *mgr, void *requester, uint32_t cue_id, uint32_t a3,
-                                   uint32_t a4, uint32_t a5, uint32_t a6, uint32_t a7,
-                                   uint32_t a8, uint32_t a9, uint32_t a10) {
-    if ((bridge_flags() & GILBERTA_VFX_FLAG_NATIVE_VO_REMAP) &&
-        requester != NULL &&
-        a6 == 1U &&
-        (cue_id == 0x46U || cue_id == 0xA1U || cue_id == 0xA2U || cue_id == 0x12CU)) {
-        const void *local_p = get_local_player();
-        if (local_p &&
-            rd_ptr(local_p, 0x1029CU) == requester &&
-            rd_u16(local_p, 0x2506U) == 0x10U) {
-            uint16_t action = rd_u16(local_p, 0x250AU);
-            uint32_t new_cue = 0U;
+static bool is_vo_mute_active(void) {
+    if (bridge_flags() & GILBERTA_VFX_FLAG_MUTE_LOCAL_VO) return true;
+    return __atomic_load_n(&g_vo_mute_grace_ms, __ATOMIC_ACQUIRE) > 0U;
+}
 
-            if (action == 0x6CU || action == 0x6DU) {
-                /* Valor LS GP Counter -> alternate 0xA1 (gp_01) / 0xA2 (gp_02) */
-                new_cue = (g_gp_cue_toggle++ & 1U) ? 0xA2U : 0xA1U;
-            } else if (action == 0x36U) {
-                /* Sakura Slash */
-                new_cue = 0xA2U;
-            } else if (action >= 0x37U && action <= 0x39U) {
-                /* Critical Juncture */
-                new_cue = 0xA1U;
-            } else if (action == 0x3CU || action == 0x3DU) {
-                /* Unhinged Spirit */
-                new_cue = 0xA5U;
-            } else if (action == 0x5AU) {
-                /* Devouring Demon -> art_01 (f01_05rev) */
-                new_cue = 0x12CU;
-            }
-
-            if (new_cue != 0U) {
-                return orig_sound_request(mgr, requester, new_cue, a3,
-                                          0U, 0U, 1U, 0U, 0U, 0U, 0U);
-            }
+static bool is_player_voice_path(const char *path) {
+    if (!path) return false;
+    for (int i = 0; i < 58 && path[i]; ++i) {
+        char c0 = (char)(path[i] | 0x20);
+        char c1 = (char)(path[i + 1] | 0x20);
+        char c2 = path[i + 2];
+        char c3 = (char)(path[i + 3] | 0x20);
+        char c4 = (char)(path[i + 4] | 0x20);
+        if (c0 == 'p' && c1 == 'l' && (c2 == '\\' || c2 == '/') && c3 == 'v' && c4 == 'o') {
+            return true;
         }
     }
-    return orig_sound_request(mgr, requester, cue_id, a3, a4, a5, a6, a7, a8, a9, a10);
+    return false;
+}
+
+static bool is_local_player_voice_req(const void *requester, uint32_t owner_arg) {
+    if (!requester || !g_text_base) return false;
+    const void *local_p = get_local_player();
+    if (!local_p) return false;
+
+    /* Primary check: exact pointer match against uPlayer's voice rSoundRequest (+0x129C) */
+    if (rd_ptr(local_p, 0x129CU) == requester) return true;
+
+    /* Secondary safety net: any rSoundRequest owned by local_p whose resource path is pl\vo */
+    if ((uintptr_t)owner_arg == (uintptr_t)local_p &&
+        rd_u32(requester, 0x00U) == (g_text_base + 0x01794210U)) {
+        const char *path = (const char *)((const uint8_t *)requester + 0x08U);
+        if (is_player_voice_path(path)) return true;
+    }
+    return false;
+}
+
+static void notify_local_vo_muted(void) {
+    GilbertaVfxBridge *b = &g_gilberta_vfx_bridge_v1;
+    const char tag[] = "local_vo";
+    for (unsigned i = 0; i < sizeof(tag); ++i) b->voice_path[i] = tag[i];
+    b->voice_dur_ms = 0U;
+    __atomic_add_fetch(&b->voice_seq, 1U, __ATOMIC_RELEASE);
+}
+
+__attribute__((noinline))
+static uint32_t hook_sound_request_q1(void *mgr, void *requester, uint32_t cue_id, uint32_t a3,
+                                      uint32_t a4, uint32_t a5, uint32_t a6, uint32_t a7,
+                                      uint32_t a8, uint32_t a9, uint32_t a10) {
+    if (is_vo_mute_active() && is_local_player_voice_req(requester, a3)) {
+        notify_local_vo_muted();
+        return 0U;
+    }
+    return orig_sound_request_q1(mgr, requester, cue_id, a3, a4, a5, a6, a7, a8, a9, a10);
+}
+
+__attribute__((noinline))
+static uint32_t hook_sound_request_q2(void *mgr, void *requester, uint32_t cue_id, uint32_t a3,
+                                      uint32_t a4, uint32_t a5, uint32_t a6, uint32_t a7,
+                                      uint32_t a8, uint32_t a9, uint32_t a10) {
+    if (is_vo_mute_active() && is_local_player_voice_req(requester, a3)) {
+        notify_local_vo_muted();
+        return 0U;
+    }
+    return orig_sound_request_q2(mgr, requester, cue_id, a3, a4, a5, a6, a7, a8, a9, a10);
 }
 
 /* ============================================================================
@@ -298,7 +328,7 @@ static void copy_name(char *dst, const char *src, int cap) {
 FORGE_EXPORT void forge_onLoad(PluginInitParam *param) {
     if (!param) return;
     param->major = 2;
-    param->minor = 1;
+    param->minor = 0;
     param->patch = 0;
     copy_name(param->name, "Gilberta Valor VFX Companion", sizeof(param->name));
 }
@@ -315,12 +345,24 @@ FORGE_EXPORT void forge_onInit(void) {
     ok += install_checked_hook(0x4825C4U, 0xE302C630U, 0xE790000CU, (void *)hook_spawn_common,         (void **)&orig_spawn_common,         "SpawnCommon");
     ok += install_checked_hook(0x4825E4U, 0xE302C630U, 0xE790000CU, (void *)hook_spawn_common_slot,    (void **)&orig_spawn_common_slot,    "SpawnCommonSlot");
     ok += install_checked_hook(0x4826F4U, 0xE302C630U, 0xE790000CU, (void *)hook_spawn_common_persist, (void **)&orig_spawn_common_persist, "SpawnCommonPersist");
-    /* Native sound request dispatcher is at g_text_base + 0x00BF07C4U -> recomp_addr = 0x00DF07C4U */
-    ok += install_chainable_hook(0xDF07C4U, (void *)hook_sound_request, (void **)&orig_sound_request, "SoundRequestVoiceRemap");
-    forge_log(FORGE_LOG_INFO, "[GilbertaValorVfx] initialized (%d/6 hooks active, bridge=0x%08X)",
+    /* Native sound request Queue 1 (g_text_base + 0x00BF07C4U -> recomp 0x00DF07C4U) */
+    ok += install_chainable_hook(0xDF07C4U, (void *)hook_sound_request_q1, (void **)&orig_sound_request_q1, "SoundRequestVoiceQ1");
+    /* Native sound request Queue 2 (g_text_base + 0x00BF13B8U -> recomp 0x00DF13B8U) */
+    ok += install_chainable_hook(0xDF13B8U, (void *)hook_sound_request_q2, (void **)&orig_sound_request_q2, "SoundRequestVoiceQ2");
+    forge_log(FORGE_LOG_INFO, "[GilbertaValorVfx] initialized (%d/7 hooks active, bridge=0x%08X)",
               ok, (uint32_t)(uintptr_t)&g_gilberta_vfx_bridge_v1);
 }
 
 FORGE_EXPORT void forge_onUpdate(float dt) {
-    (void)dt;
+    if (bridge_flags() & GILBERTA_VFX_FLAG_MUTE_LOCAL_VO) {
+        __atomic_store_n(&g_vo_mute_grace_ms, 1500U, __ATOMIC_RELEASE);
+    } else {
+        uint32_t rem = __atomic_load_n(&g_vo_mute_grace_ms, __ATOMIC_ACQUIRE);
+        if (rem > 0U) {
+            /* Clamp per-frame drain to 50ms so hitstop / loading stalls cannot expire grace immediately */
+            uint32_t step = (dt > 0.0f && dt < 0.05f) ? (uint32_t)(dt * 1000.0f) : 16U;
+            if (step == 0U) step = 1U;
+            __atomic_store_n(&g_vo_mute_grace_ms, (rem > step) ? (rem - step) : 0U, __ATOMIC_RELEASE);
+        }
+    }
 }
